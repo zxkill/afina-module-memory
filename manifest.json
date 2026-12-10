@@ -1,0 +1,164 @@
+{
+  "manifestVersion": 1,
+  "apiVersion": 1,
+  "id": "memory",
+  "name": "??????",
+  "version": "0.1.0",
+  "author": "Afina Core",
+  "description": "?????? ?????, ???????, ??????? ? ????? ?? ????????.",
+  "type": "host",
+  "category": "memory",
+  "minServerVersion": "0.1.0",
+  "official": true,
+  "defaultEnabled": false,
+  "permissions": [
+    "memory.personal.read",
+    "memory.personal.write",
+    "memory.personal.delete"
+  ],
+  "tools": [
+    {
+      "name": "memory_search",
+      "description": "????? ? ?????? ??????.",
+      "timeoutMs": 5000,
+      "permissions": [],
+      "confirmation": "never",
+      "args": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "memory_write",
+      "description": "?????????? ???? ?? ????????.",
+      "timeoutMs": 5000,
+      "permissions": [
+        "memory.personal.write"
+      ],
+      "confirmation": "never",
+      "args": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "fact",
+              "preference",
+              "project",
+              "goal"
+            ]
+          }
+        },
+        "required": [
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "memory_remember",
+      "description": "????????? ?????? ????.",
+      "timeoutMs": 5000,
+      "permissions": [],
+      "confirmation": "sensitive",
+      "args": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "memory_forget",
+      "description": "??????? ?????? ???? ?? ????????.",
+      "timeoutMs": 5000,
+      "permissions": [
+        "memory.personal.delete"
+      ],
+      "confirmation": "sensitive",
+      "args": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "memory_profile",
+      "description": "???????? ???????.",
+      "timeoutMs": 5000,
+      "permissions": [],
+      "confirmation": "never"
+    },
+    {
+      "name": "memory_project",
+      "description": "???????? ???????.",
+      "timeoutMs": 5000,
+      "permissions": [],
+      "confirmation": "never"
+    },
+    {
+      "name": "memory_why",
+      "description": "???????? ????????.",
+      "timeoutMs": 5000,
+      "permissions": [],
+      "confirmation": "never",
+      "args": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "memory_optout",
+      "description": "????????? ???????? ?? ?????????????? ??????.",
+      "timeoutMs": 5000,
+      "permissions": [],
+      "confirmation": "never"
+    },
+    {
+      "name": "memory_correct",
+      "description": "???????? ????????? ?? ??????????? ??????.",
+      "timeoutMs": 5000,
+      "permissions": [],
+      "confirmation": "never"
+    }
+  ],
+  "intents": {
+    "memory.remember": "memory_remember",
+    "memory.forget": "memory_forget",
+    "memory.profile": "memory_profile",
+    "memory.project": "memory_project",
+    "memory.why": "memory_why",
+    "memory.optout": "memory_optout",
+    "memory.correct": "memory_correct"
+  }
+}
