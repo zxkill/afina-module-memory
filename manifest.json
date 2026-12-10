@@ -3,12 +3,12 @@
   "apiVersion": 1,
   "id": "memory",
   "name": "Память",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "author": "Afina Core",
   "description": "Личные факты, профиль, проекты и поиск на телефоне.",
-  "type": "host",
+  "type": "dex",
   "category": "memory",
-  "minServerVersion": "0.1.0",
+  "minServerVersion": "0.2.0",
   "official": true,
   "defaultEnabled": false,
   "permissions": [
@@ -160,5 +160,7 @@
     "memory.why": "memory_why",
     "memory.optout": "memory_optout",
     "memory.correct": "memory_correct"
-  }
+  },
+  "sdkVersion": 1,
+  "entryPoint": "dev.afina.modules.memory.EntryPoint"
 }
