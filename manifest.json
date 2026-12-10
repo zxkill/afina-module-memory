@@ -2,10 +2,10 @@
   "manifestVersion": 1,
   "apiVersion": 1,
   "id": "memory",
-  "name": "??????",
-  "version": "0.1.0",
+  "name": "Память",
+  "version": "0.1.1",
   "author": "Afina Core",
-  "description": "?????? ?????, ???????, ??????? ? ????? ?? ????????.",
+  "description": "Личные факты, профиль, проекты и поиск на телефоне.",
   "type": "host",
   "category": "memory",
   "minServerVersion": "0.1.0",
@@ -19,7 +19,7 @@
   "tools": [
     {
       "name": "memory_search",
-      "description": "????? ? ?????? ??????.",
+      "description": "Поиск в личной памяти.",
       "timeoutMs": 5000,
       "permissions": [],
       "confirmation": "never",
@@ -42,7 +42,7 @@
     },
     {
       "name": "memory_write",
-      "description": "?????????? ???? ?? ????????.",
+      "description": "Предложить факт на проверку.",
       "timeoutMs": 5000,
       "permissions": [
         "memory.personal.write"
@@ -71,7 +71,7 @@
     },
     {
       "name": "memory_remember",
-      "description": "????????? ?????? ????.",
+      "description": "Сохранить личный факт.",
       "timeoutMs": 5000,
       "permissions": [],
       "confirmation": "sensitive",
@@ -89,7 +89,7 @@
     },
     {
       "name": "memory_forget",
-      "description": "??????? ?????? ???? ?? ????????.",
+      "description": "Удалить личный факт по описанию.",
       "timeoutMs": 5000,
       "permissions": [
         "memory.personal.delete"
@@ -109,21 +109,21 @@
     },
     {
       "name": "memory_profile",
-      "description": "???????? ???????.",
+      "description": "Показать профиль.",
       "timeoutMs": 5000,
       "permissions": [],
       "confirmation": "never"
     },
     {
       "name": "memory_project",
-      "description": "???????? ???????.",
+      "description": "Показать проекты.",
       "timeoutMs": 5000,
       "permissions": [],
       "confirmation": "never"
     },
     {
       "name": "memory_why",
-      "description": "???????? ????????.",
+      "description": "Показать источник.",
       "timeoutMs": 5000,
       "permissions": [],
       "confirmation": "never",
@@ -139,14 +139,14 @@
     },
     {
       "name": "memory_optout",
-      "description": "????????? ???????? ?? ?????????????? ??????.",
+      "description": "Исключить этот разговор из долговременной памяти.",
       "timeoutMs": 5000,
       "permissions": [],
       "confirmation": "never"
     },
     {
       "name": "memory_correct",
-      "description": "???????? ????????? ?? ??????????? ??????.",
+      "description": "Показать подсказку по исправлению записи.",
       "timeoutMs": 5000,
       "permissions": [],
       "confirmation": "never"
