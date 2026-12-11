@@ -11,7 +11,7 @@ import dev.afina.core.model.PermissionDecision
 import dev.afina.core.model.ResourceRef
 import dev.afina.core.model.Risk
 import dev.afina.core.security.PermissionManager
-import dev.afina.core.storage.CoreStore
+import dev.afina.core.integrations.ModuleData
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -26,7 +26,7 @@ import java.util.UUID
  * a tool.
  */
 class MemoryModule(
-    private val store: CoreStore,
+    private val data: ModuleData,
     private val repository: MemoryRepository,
     private val manager: MemoryManager,
     private val retrieval: MemoryRetrieval,
@@ -116,7 +116,7 @@ class MemoryModule(
         val key = "manual:" + content.lowercase().replace('ё', 'е')
             .replace(Regex("[^а-яa-z0-9]+"), "-").trim('-').take(80)
         val applied = manager.apply(userId, MemoryCandidate(
-            id = "cand_" + store.random(12), space = "personal", ownerUserId = userId,
+            id = "cand_" + data.random(12), space = "personal", ownerUserId = userId,
             type = "fact", recordKey = key, content = content, structured = null,
             confidence = 1.0f, salience = 0.8f, sensitivity = MemorySensitivity.NORMAL,
             origin = MemoryOrigin.USER_STATED, sourceId = "src_manual", createdAt = System.currentTimeMillis(),
@@ -170,7 +170,7 @@ class MemoryModule(
     }
 
     private fun optout(context: ToolCallContext): ToolCallResult {
-        context.sessionId?.let { store.setSetting("memory_optout:$it", "1") }
+        context.sessionId?.let { data.putSetting("memory_optout:$it", "1") }
         return ToolCallResult(true, "Хорошо, этот разговор не будет использован для извлечения долговременной памяти.")
     }
 }

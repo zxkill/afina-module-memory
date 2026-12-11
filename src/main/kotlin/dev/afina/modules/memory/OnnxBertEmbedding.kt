@@ -1,6 +1,7 @@
 package dev.afina.modules.memory
 
 import dev.afina.core.memory.*
+import dev.afina.core.integrations.ModuleData
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
@@ -143,8 +144,8 @@ class OnnxBertEmbeddingModel(
 }
 
 object EmbeddingFactory {
-    fun create(context: Context, store: dev.afina.core.storage.CoreStore): EmbeddingModel {
-        val chosen = store.getSetting("embedding_model") ?: "rubert-tiny"
+    fun create(context: Context, data: ModuleData): EmbeddingModel {
+        val chosen = data.setting("embedding_model") ?: "rubert-tiny"
         val dir = dev.afina.core.ModelStore.embeddingDir(context)
         val file = File(dir, "$chosen.onnx")
         val vocab = File(dir, "${chosen}_vocab.txt")

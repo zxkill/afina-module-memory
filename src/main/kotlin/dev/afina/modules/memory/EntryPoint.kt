@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 class EntryPoint : ModuleFactory {
     override fun create(host: ModuleHost, manifest: ModuleManifest): BuiltinModule {
         val repository = host.memoryRepository
-        val embedding = EmbeddingFactory.create(host.context, host.store)
+        val embedding = EmbeddingFactory.create(host.context, host.data)
         val retrieval = MemoryRetrieval(repository, embedding)
         val manager = MemoryManager(repository, host.events) { item ->
             host.scope.launch {
@@ -24,11 +24,11 @@ class EntryPoint : ModuleFactory {
             }
         }
         val extraction = MemoryExtractionService(
-            host.store, repository, retrieval, LocalMemoryExtractor(),
-            LlmMemoryExtractor(host.llm, repository, host.store), manager, host.events, host.metrics,
+            host.data, repository, retrieval, LocalMemoryExtractor(),
+            LlmMemoryExtractor(host.llm, repository, host.data), manager, host.events, host.metrics,
         ) { host.isEnabled(it, manifest.id) }
         val worker = MemoryWorker(host.scope, extraction, host.metrics)
-        val tools = MemoryModule(host.store, repository, manager, retrieval, host.permissionManager, manifest)
+        val tools = MemoryModule(host.data, repository, manager, retrieval, host.permissionManager, manifest)
         return object : BuiltinModule by tools, MemoryExtension, ModuleLifecycle {
             override val embeddingId = embedding.id
             override fun apply(userId: String, candidate: MemoryCandidate) = manager.apply(userId, candidate)

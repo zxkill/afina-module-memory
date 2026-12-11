@@ -4,7 +4,7 @@ import dev.afina.core.memory.*
 
 import dev.afina.core.llm.LlmGateway
 import dev.afina.core.llm.LlmMessage
-import dev.afina.core.storage.CoreStore
+import dev.afina.core.integrations.ModuleData
 import kotlinx.serialization.json.*
 import java.security.MessageDigest
 
@@ -18,7 +18,7 @@ import java.security.MessageDigest
 class LlmMemoryExtractor(
     private val llm: LlmGateway,
     private val repo: MemoryRepository,
-    private val store: CoreStore,
+    private val data: ModuleData,
 ) {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
@@ -29,8 +29,8 @@ class LlmMemoryExtractor(
         requestId: String,
     ): ExtractionResult? {
         if (!llm.isCloudConfigured("memory")) return null
-        if (store.getUser(userId) == null) return null
-        if (store.getSetting("memory_optout:$conversationId") == "1") return null
+        if (data.user(userId) == null) return null
+        if (data.setting("memory_optout:$conversationId") == "1") return null
         val policy = repo.getPolicy(userId, "personal", "NORMAL")
         if (!policy.third || !policy.second) return null // auto-extract or cloud disabled
         val safeMessages = messages.filter { it.first == "user" }

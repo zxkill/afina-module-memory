@@ -4,7 +4,7 @@ import dev.afina.core.memory.*
 
 import dev.afina.core.events.EventBus
 import dev.afina.core.observability.MetricsRegistry
-import dev.afina.core.storage.CoreStore
+import dev.afina.core.integrations.ModuleData
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import java.security.MessageDigest
@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * bounded number of times and never write directly to memory.
  */
 class MemoryExtractionService(
-    private val store: CoreStore,
+    private val data: ModuleData,
     private val repo: MemoryRepository,
     private val retrieval: MemoryRetrieval,
     private val extractor: LocalMemoryExtractor,
@@ -34,11 +34,11 @@ class MemoryExtractionService(
 
     fun enqueue(userId: String, conversationId: String, now: Long = System.currentTimeMillis()): String? {
         if (!moduleEnabled(userId)) return null
-        if (store.getSetting("memory_optout:$conversationId") == "1") return null
-        store.sessionForConversation(conversationId)?.let {
-            if (store.getSetting("memory_optout:session:$it") == "1") return null
+        if (data.setting("memory_optout:$conversationId") == "1") return null
+        data.sessionForConversation(conversationId)?.let {
+            if (data.setting("memory_optout:session:$it") == "1") return null
         }
-        val messages = store.recentMessages(conversationId, userId, 20)
+        val messages = data.recentMessages(conversationId, userId, 20)
         if (messages.isEmpty()) return null
         val last = messages.last().second.take(80)
         val key = sha("$userId|$conversationId|${messages.size}|$last|${now / 60_000}")
@@ -64,13 +64,13 @@ class MemoryExtractionService(
             // Recheck consent and identity at execution time: a job may have
             // been queued before the user opted out, was disabled, or changed
             // the memory policy.
-            if (store.getUser(userId) == null) {
+            if (data.user(userId) == null) {
                 repo.markJob(jobId, "failed", "user_missing_or_disabled")
                 processed++
                 continue
             }
-            if (conversationId != null && (store.getSetting("memory_optout:$conversationId") == "1" ||
-                    store.sessionForConversation(conversationId)?.let { store.getSetting("memory_optout:session:$it") } == "1")) {
+            if (conversationId != null && (data.setting("memory_optout:$conversationId") == "1" ||
+                    data.sessionForConversation(conversationId)?.let { data.setting("memory_optout:session:$it") } == "1")) {
                 repo.markJob(jobId, "done", "opted_out")
                 processed++
                 continue
@@ -105,12 +105,12 @@ class MemoryExtractionService(
 
     private suspend fun extract(job: Map<String, Any?>, userId: String, conversationId: String?) {
         if (conversationId == null) return
-        if (store.getSetting("memory_optout:$conversationId") == "1") return
-        if (store.getUser(userId) == null) return
+        if (data.setting("memory_optout:$conversationId") == "1") return
+        if (data.user(userId) == null) return
         if (!moduleEnabled(userId) || !repo.getPolicy(userId, "personal", "NORMAL").third) return
         // Re-read the conversation at execution time; do not trust a stale job
         // payload. The repository re-checks the owner as part of this read.
-        val messages = store.recentMessages(conversationId, userId, 20)
+        val messages = data.recentMessages(conversationId, userId, 20)
         if (messages.isEmpty()) return
         val cloudResult = llmExtractor?.extract(userId, conversationId, messages, job["jobId"] as String)
         val result = if (cloudResult != null && cloudResult.candidates.isNotEmpty()) cloudResult
@@ -118,8 +118,8 @@ class MemoryExtractionService(
         if (result.provider == "cloud_llm" && !repo.getPolicy(userId, "personal", "NORMAL").second) return
         val sourceId = repo.addSource(userId, "conversation", conversationId)
         for (c in result.candidates) {
-            if (store.getSetting("memory_optout:$conversationId") == "1") break
-            if (store.getUser(userId) == null) break
+            if (data.setting("memory_optout:$conversationId") == "1") break
+            if (data.user(userId) == null) break
             if (!moduleEnabled(userId) || !repo.getPolicy(userId, "personal", "NORMAL").third) break
             if (c.origin == MemoryOrigin.ASSISTANT_INFERENCE || c.origin == MemoryOrigin.ASSUMPTION) continue
             if (MemoryPrivacyFilter.sensitivityOf(c.content) == MemorySensitivity.SECRET) continue
@@ -134,7 +134,7 @@ class MemoryExtractionService(
                     withSource.sensitivity == MemorySensitivity.NORMAL &&
                     withSource.origin in setOf(MemoryOrigin.USER_STATED, MemoryOrigin.TOOL_VERIFIED)) {
                     repo.upsertAttribute(ProfileAttribute(
-                        id = "attr_" + store.random(12), userId = userId,
+                        id = "attr_" + data.random(12), userId = userId,
                         key = withSource.recordKey, value = withSource.content,
                         valueType = "text", confidence = withSource.confidence,
                         sourceRecordId = recordId, status = "active", version = 1,
@@ -143,7 +143,7 @@ class MemoryExtractionService(
                 if (withSource.type == "project") {
                     val now = System.currentTimeMillis()
                     val projectId = repo.upsertProject(ProjectItem(
-                        id = "prj_" + store.random(12), userId = userId,
+                        id = "prj_" + data.random(12), userId = userId,
                         name = withSource.content.take(80), description = withSource.content,
                         goal = "", status = "active", createdAt = now, updatedAt = now,
                     ))
@@ -162,7 +162,7 @@ class MemoryExtractionService(
 
     private fun consolidate(userId: String, conversationId: String?, payload: String) {
         if (conversationId == null) return
-        val messages = store.recentMessages(conversationId, userId, 30)
+        val messages = data.recentMessages(conversationId, userId, 30)
         if (messages.size < 4) return
         val userTexts = messages.filter { it.first == "user" }.map { it.second.trim() }.filter { it.length > 10 }
         if (userTexts.isEmpty()) return
