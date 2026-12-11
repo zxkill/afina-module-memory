@@ -78,11 +78,10 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 1) {
         val snapshotDir = File(appContext.cacheDir, "memory-migration").apply { mkdirs() }
         snapshotDir.listFiles()?.forEach { it.delete() }
         val snapshot = File(snapshotDir, "core.db")
+        // The core checkpoints WAL before installing a module, so the main
+        // file alone is a consistent snapshot. Copying -wal/-shm from a live
+        // database brings SQLite lock state and fails with "database is locked".
         core.copyTo(snapshot, overwrite = true)
-        // Copy the WAL payload but never the -shm file: it contains live lock
-        // bytes and a copied shm makes the snapshot look locked to SQLite.
-        val wal = File(core.path + "-wal")
-        if (wal.isFile) wal.copyTo(File(snapshot.path + "-wal"), overwrite = true)
         runCatching { writableDatabase.execSQL("DETACH DATABASE legacy") }
         writableDatabase.beginTransaction()
         try {
