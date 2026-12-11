@@ -3,12 +3,12 @@
   "apiVersion": 1,
   "id": "memory",
   "name": "Память",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": "Afina Core",
   "description": "Личные факты, профиль, проекты и поиск на телефоне.",
   "type": "dex",
   "category": "memory",
-  "minServerVersion": "0.2.0",
+  "minServerVersion": "0.5.1",
   "official": true,
   "defaultEnabled": false,
   "permissions": [
@@ -162,5 +162,33 @@
     "memory.correct": "memory_correct"
   },
   "sdkVersion": 1,
-  "entryPoint": "dev.afina.modules.memory.EntryPoint"
+  "entryPoint": "dev.afina.modules.memory.EntryPoint",
+  "widgets": [
+    {
+      "id": "memory.profile",
+      "name": "Профиль",
+      "description": "Личные факты и предпочтения",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "defaultSize": "medium",
+      "refreshSec": 900,
+      "tool": "memory_profile"
+    },
+    {
+      "id": "memory.projects",
+      "name": "Проекты",
+      "description": "Текущие проекты и цели",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "defaultSize": "medium",
+      "refreshSec": 900,
+      "tool": "memory_project"
+    }
+  ]
 }
