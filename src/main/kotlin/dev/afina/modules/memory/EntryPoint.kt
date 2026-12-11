@@ -8,6 +8,7 @@ import dev.afina.core.integrations.ModuleLifecycle
 import dev.afina.core.integrations.ModuleManifest
 import dev.afina.core.memory.MemoryCandidate
 import dev.afina.core.memory.MemoryItem
+import dev.afina.core.memory.MemoryStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -31,6 +32,40 @@ class EntryPoint : ModuleFactory {
         val tools = MemoryModule(host.data, repository, manager, retrieval, host.permissionManager, manifest)
         return object : BuiltinModule by tools, MemoryExtension, ModuleLifecycle {
             override val embeddingId = embedding.id
+            override val ownsRepository = true
+            override fun item(id: String) = repository.getItem(id)
+            override fun insertItem(item: MemoryItem) = repository.insertItem(item)
+            override fun deleteCascade(recordId: String, userId: String) =
+                repository.deleteCascade(recordId, userId)
+            override fun listItems(
+                space: String,
+                ownerUserId: String?,
+                statuses: Set<MemoryStatus>,
+                limit: Int,
+            ) = repository.listItems(space, ownerUserId, statuses, limit)
+            override fun countJobs() = repository.countJobs()
+            override fun countEmbeddings(model: String) = repository.countEmbeddings(model)
+            override fun candidates(userId: String, limit: Int) = repository.listCandidates(userId, limit)
+            override fun candidate(candidateId: String, userId: String) =
+                repository.getCandidate(candidateId, userId)
+            override fun deleteCandidate(candidateId: String, userId: String) =
+                repository.deleteCandidate(candidateId, userId)
+            override fun conflicts(userId: String, limit: Int) = repository.listConflicts(userId, limit)
+            override fun attributes(userId: String) = repository.listAttributes(userId)
+            override fun projects(userId: String) = repository.listProjects(userId)
+            override fun projectSourceRecord(projectId: String) = repository.projectSourceRecord(projectId)
+            override fun policy(userId: String, space: String, category: String) =
+                repository.getPolicy(userId, space, category)
+            override fun setPolicy(
+                userId: String,
+                space: String,
+                category: String,
+                contextAllowed: Boolean,
+                cloudAllowed: Boolean,
+                autoExtract: Boolean,
+            ) = repository.setPolicy(userId, space, category, contextAllowed, cloudAllowed, autoExtract)
+            override fun summaries(userId: String, limit: Int) =
+                repository.listSummariesDetailed(userId, limit)
             override fun apply(userId: String, candidate: MemoryCandidate) = manager.apply(userId, candidate)
             override fun resolveConflict(userId: String, conflictId: String, keep: String) =
                 manager.resolveConflict(userId, conflictId, keep)
