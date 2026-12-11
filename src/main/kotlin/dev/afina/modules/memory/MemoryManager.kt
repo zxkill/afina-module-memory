@@ -14,7 +14,7 @@ import java.util.Locale
  * versions. Old facts are retained as SUPERSEDED, not overwritten.
  */
 class MemoryManager(
-    private val repo: MemoryRepository,
+    private val repo: ModuleMemoryRepository,
     private val events: EventBus? = null,
     private val onChanged: ((MemoryItem) -> Unit)? = null,
 ) {

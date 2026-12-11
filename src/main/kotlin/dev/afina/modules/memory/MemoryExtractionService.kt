@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class MemoryExtractionService(
     private val data: ModuleData,
-    private val repo: MemoryRepository,
+    private val repo: ModuleMemoryRepository,
     private val retrieval: MemoryRetrieval,
     private val extractor: LocalMemoryExtractor,
     private val llmExtractor: LlmMemoryExtractor? = null,

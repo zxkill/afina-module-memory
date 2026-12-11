@@ -12,7 +12,7 @@ import kotlin.math.exp
  * repeat for every query, and retrieval cost must stay bounded as memory grows.
  */
 class MemoryRetrieval(
-    private val repo: MemoryRepository,
+    private val repo: ModuleMemoryRepository,
     private val embedding: EmbeddingModel = HashingEmbeddingModel(),
 ) {
     private data class CachedItem(val item: MemoryItem, val tokens: Set<String>)

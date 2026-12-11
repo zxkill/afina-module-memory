@@ -17,7 +17,7 @@ import java.security.MessageDigest
  */
 class LlmMemoryExtractor(
     private val llm: LlmGateway,
-    private val repo: MemoryRepository,
+    private val repo: ModuleMemoryRepository,
     private val data: ModuleData,
 ) {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }

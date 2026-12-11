@@ -9,7 +9,7 @@ import dev.afina.core.memory.*
  */
 object CloudTransferPolicy {
     fun canSend(
-        repo: MemoryRepository,
+        repo: ModuleMemoryRepository,
         userId: String,
         space: String,
         sensitivity: MemorySensitivity,
@@ -29,6 +29,6 @@ object CloudTransferPolicy {
         return true
     }
 
-    fun canSend(repo: MemoryRepository, userId: String, item: MemoryItem): Boolean =
+    fun canSend(repo: ModuleMemoryRepository, userId: String, item: MemoryItem): Boolean =
         canSend(repo, userId, item.space, item.sensitivity, item.sourceId)
 }

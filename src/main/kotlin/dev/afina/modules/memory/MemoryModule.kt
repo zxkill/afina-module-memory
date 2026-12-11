@@ -4,7 +4,6 @@ import dev.afina.core.integrations.*
 import dev.afina.core.memory.MemoryCandidate
 import dev.afina.core.memory.MemoryOrigin
 import dev.afina.core.memory.MemoryPrivacyFilter
-import dev.afina.core.memory.MemoryRepository
 import dev.afina.core.memory.MemorySensitivity
 import dev.afina.core.model.Operation
 import dev.afina.core.model.PermissionDecision
@@ -27,7 +26,7 @@ import java.util.UUID
  */
 class MemoryModule(
     private val data: ModuleData,
-    private val repository: MemoryRepository,
+    private val repository: ModuleMemoryRepository,
     private val manager: MemoryManager,
     private val retrieval: MemoryRetrieval,
     private val permissionManager: PermissionManager,

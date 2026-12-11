@@ -14,7 +14,9 @@ import kotlinx.coroutines.launch
 
 class EntryPoint : ModuleFactory {
     override fun create(host: ModuleHost, manifest: ModuleManifest): BuiltinModule {
-        val repository = host.memoryRepository
+        val db = MemoryDb(host.context)
+        db.migrateFromCore()
+        val repository = ModuleMemoryRepository(host.context, db)
         val embedding = EmbeddingFactory.create(host.context, host.data)
         val retrieval = MemoryRetrieval(repository, embedding)
         val manager = MemoryManager(repository, host.events) { item ->
@@ -35,6 +37,14 @@ class EntryPoint : ModuleFactory {
             override val ownsRepository = true
             override fun item(id: String) = repository.getItem(id)
             override fun insertItem(item: MemoryItem) = repository.insertItem(item)
+            override fun addSource(userId: String?, type: String, refId: String?) =
+                repository.addSource(userId, type, refId)
+            override fun isTombstoned(userId: String, key: String, content: String) =
+                repository.isTombstoned(userId, key, content)
+            override fun upsertAttribute(attribute: dev.afina.core.memory.ProfileAttribute) =
+                repository.upsertAttribute(attribute)
+            override fun upsertProject(project: dev.afina.core.memory.ProjectItem) =
+                repository.upsertProject(project)
             override fun deleteCascade(recordId: String, userId: String) =
                 repository.deleteCascade(recordId, userId)
             override fun listItems(
