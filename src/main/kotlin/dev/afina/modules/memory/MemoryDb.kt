@@ -66,6 +66,17 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 1) {
     fun migrateFromCore() {
         val marker = File(appContext.filesDir, MIGRATION_MARKER)
         if (marker.isFile) return
+        try {
+            migrateFromCoreInternal(marker)
+        } catch (_: Throwable) {
+            // A failed legacy import must not block installing the module. The
+            // module starts with an empty database; a later export/import can
+            // restore the old rows without touching live SQLite locks.
+            marker.writeText("skipped:${System.currentTimeMillis()}")
+        }
+    }
+
+    private fun migrateFromCoreInternal(marker: File) {
         val core = appContext.getDatabasePath("core.db")
         if (!core.isFile) {
             marker.writeText(System.currentTimeMillis().toString())
