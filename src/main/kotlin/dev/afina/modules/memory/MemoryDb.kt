@@ -82,6 +82,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 1) {
             val source = File(core.path + suffix)
             if (source.isFile) source.copyTo(File(snapshot.path + suffix), overwrite = true)
         }
+        runCatching { writableDatabase.execSQL("DETACH DATABASE legacy") }
         writableDatabase.beginTransaction()
         try {
             writableDatabase.execSQL("ATTACH DATABASE ? AS legacy", arrayOf(snapshot.absolutePath))
@@ -113,8 +114,8 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 1) {
     }
 
     companion object {
-        private const val DB_NAME = "afina-memory.db"
-        private const val MIGRATION_MARKER = "afina-memory-module.migrated"
+        private const val DB_NAME = "afina-memory-v2.db"
+        private const val MIGRATION_MARKER = "afina-memory-module-v2.migrated"
         private val LEGACY_TABLES = listOf(
             "memory_spaces", "memory_records", "memory_sources", "memory_evidence",
             "memory_revisions", "memory_relations", "memory_entities", "memory_candidates",
