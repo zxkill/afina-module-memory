@@ -75,7 +75,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 1) {
         // and ATTACH would hit "database is locked". A byte copy of the main
         // file plus its WAL/SHM is a consistent read-only snapshot for the
         // one-time import.
-        val snapshotDir = File(appContext.cacheDir, "memory-migration").apply { mkdirs() }
+        val snapshotDir = File(appContext.cacheDir, "memory-migration-v3").apply { mkdirs() }
         snapshotDir.listFiles()?.forEach { it.delete() }
         val snapshot = File(snapshotDir, "core.db")
         // The core checkpoints WAL before installing a module, so the main
@@ -114,8 +114,8 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 1) {
     }
 
     companion object {
-        private const val DB_NAME = "afina-memory-v2.db"
-        private const val MIGRATION_MARKER = "afina-memory-module-v2.migrated"
+        private const val DB_NAME = "afina-memory-v3.db"
+        private const val MIGRATION_MARKER = "afina-memory-module-v3.migrated"
         private val LEGACY_TABLES = listOf(
             "memory_spaces", "memory_records", "memory_sources", "memory_evidence",
             "memory_revisions", "memory_relations", "memory_entities", "memory_candidates",
