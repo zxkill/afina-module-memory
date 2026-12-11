@@ -76,12 +76,13 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 1) {
         // file plus its WAL/SHM is a consistent read-only snapshot for the
         // one-time import.
         val snapshotDir = File(appContext.cacheDir, "memory-migration").apply { mkdirs() }
+        snapshotDir.listFiles()?.forEach { it.delete() }
         val snapshot = File(snapshotDir, "core.db")
         core.copyTo(snapshot, overwrite = true)
-        for (suffix in listOf("-wal", "-shm")) {
-            val source = File(core.path + suffix)
-            if (source.isFile) source.copyTo(File(snapshot.path + suffix), overwrite = true)
-        }
+        // Copy the WAL payload but never the -shm file: it contains live lock
+        // bytes and a copied shm makes the snapshot look locked to SQLite.
+        val wal = File(core.path + "-wal")
+        if (wal.isFile) wal.copyTo(File(snapshot.path + "-wal"), overwrite = true)
         runCatching { writableDatabase.execSQL("DETACH DATABASE legacy") }
         writableDatabase.beginTransaction()
         try {
