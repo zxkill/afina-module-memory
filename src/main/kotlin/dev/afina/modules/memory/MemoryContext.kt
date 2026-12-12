@@ -153,13 +153,18 @@ class MemoryContext(
             }
         }
 
-        if (items.isEmpty()) return ContextBundle("", emptyList(), excluded)
+        if (items.isEmpty()) {
+            android.util.Log.d("AfinaMemory", "context items=0 excluded=${excluded.size} purpose=$purpose")
+            return ContextBundle("", emptyList(), excluded)
+        }
         val text = StringBuilder()
         for (item in items) {
             val block = "[${item.id.take(24)}] ${item.text}\n"
             if (text.length + block.length > maxChars) break
             text.append(block)
         }
+        android.util.Log.d("AfinaMemory",
+            "context items=${items.size} chars=${text.length} excluded=${excluded.size} purpose=$purpose")
         return ContextBundle(text.toString(), items, excluded, maxChars)
     }
 }
