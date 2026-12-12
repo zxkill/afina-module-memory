@@ -19,6 +19,7 @@ class EntryPoint : ModuleFactory {
         val repository = ModuleMemoryRepository(host.context, db)
         val embedding = EmbeddingFactory.create(host.context, host.data)
         val retrieval = MemoryRetrieval(repository, embedding)
+        val context = MemoryContext(host.data, repository, retrieval)
         val manager = MemoryManager(repository, host.events) { item ->
             host.scope.launch {
                 try { retrieval.index(item) }
@@ -86,6 +87,12 @@ class EntryPoint : ModuleFactory {
             override suspend fun search(userId: String, query: String, space: String, limit: Int,
                                         includeFamily: Boolean, now: Long) =
                 retrieval.search(userId, query, space, limit, includeFamily, now)
+            override suspend fun context(
+                request: dev.afina.core.model.CoreRequest,
+                purpose: String,
+                maxChars: Int,
+                now: Long,
+            ) = context.build(request, purpose, maxChars, now)
             override fun start() = worker.start()
             override fun stop() = worker.stop()
         }
