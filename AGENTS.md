@@ -1,0 +1,79 @@
+# AGENTS.md — afina-module-memory
+
+Модуль памяти AFINA Core. Полностью владеет личными фактами, профилем,
+проектами, политиками облака и **построением контекста для LLM**.
+
+## Что важно
+
+- `manifest.json`: id `memory`, version `0.4.10`, `minServerVersion` `0.6.15`,
+  entryPoint `dev.afina.modules.memory.EntryPoint`.
+- Своя SQLite-база `afina-memory-v3.db`. Таблицы памяти в `CoreStore` ядра
+  удалены; миграции старых данных нет — это осознанное решение.
+- `MemoryExtension.context(request, purpose, maxChars)` — единственный путь
+  контекста LLM. Ядро передаёт `CoreRequest`, модуль сам проверяет владельца,
+  политики `NORMAL`/`DIALOGUE`/`PROJECT`, `contextAllowed`/`cloudAllowed`,
+  `SECRET`, opt-out и чувствительность. Не переносить эту логику в ядро.
+- `MemoryExtension.search(...)` — поиск; `MemoryView` в ядре — только обёртка.
+- `memory_profile` сначала показывает `profile_attributes`; если их нет —
+  активные факты из `memory_records` (до 10, без `SECRET`). Не удаляй fallback
+  без замены: именно он отвечает на «что ты помнишь обо мне».
+- Триггеры: `memory.profile` («мой профиль», «что ты помнишь обо мне», «что ты
+  обо мне помнишь», «что ты знаешь обо мне»), `memory.project`, `memory.why`.
+  Фразы только в манифесте, не в `IntentRouter` ядра.
+- Инструменты: `memory_search`, `memory_write`, `memory_remember`,
+  `memory_forget`, `memory_profile`, `memory_project`, `memory_why`,
+  `memory_optout`, `memory_correct`.
+- Извлечение из диалога — `MemoryExtractionService` + worker; LLM-провайдер
+  может быть недоступен (503), тогда работает локальный extractor. Прямой
+  `memory_remember` применяет факт сразу, без очереди.
+
+## Документация
+
+1. `README.md` этого репозитория.
+2. `afina-core/docs/INTEGRATIONS.md` — SDK, манифест, установка, подпись.
+3. `afina-core/docs/CORE_INDEPENDENCE.md` — границы памяти и ядра.
+4. `afina-core/source/android/app/src/main/java/dev/afina/core/integrations/ModuleCode.kt`
+   — актуальный контракт `MemoryExtension`.
+
+## Сборка
+
+```powershell
+cd C:\Projects\AI_Jarvis\afina-core
+cd source\android; .\gradlew.bat --no-daemon :app:assembleDebug; cd ..\..
+.\source\android\gradlew.bat --no-daemon -p scripts/module-build `
+  -PmoduleDir=..\afina-module-memory `
+  -PcoreSdk=source\android\app\build\intermediates\compile_app_classes_jar\debug\bundleDebugClassesToCompileJar\classes.jar `
+  -PbuildToolsVersion=37.0.0 moduleDex
+```
+
+DEX: `build/dex/classes.dex`. Модуль использует ONNX Runtime (эмбеддинги), это
+уже учтено в `scripts/module-build/build.gradle.kts`.
+
+## Подпись и релиз
+
+```powershell
+cd C:\Projects\AI_Jarvis\afina-core
+$env:AFINA_MODULE_KEY_PASSWORD=(Get-Content ..\secrets\afina-module-signing-2026.password.txt -Raw).Trim()
+python scripts/package_module.py ..\afina-module-memory --key ..\secrets\afina-module-signing-2026.pem
+```
+
+1. Подними `version` в `manifest.json`; `minServerVersion` — только если нужен
+   новый метод SDK.
+2. Собери DEX, подпиши, проверь `build/release/manifest.json`.
+3. Коммит, тег `v<version>`, пуш `main` и тега.
+4. GitHub Release: `manifest.json`, `manifest.sig`, `module.zip`.
+5. Обнови `afina-core/modules/registry.json` и запушь `main`. Для офлайн-каталога
+   выпусти патч ядра с новым registry.
+
+## Проверка
+
+- Установи модуль через каталог панели или
+  `POST /v1/integrations/catalog/memory/install`.
+- Текстом: `запомни, что меня зовут Алексей` → `memory_remember`; затем
+  `что ты помнишь обо мне` → `memory_profile` и факт в ответе.
+- Контекст LLM: в logcat должно быть `AfinaMemory: context items=N ...` без
+  содержимого. Если `items=0`, проверь политики и наличие активных записей.
+- Голосом память доступна только распознанному владельцу: синтетический/TTS-
+  голос даёт `identity=UNKNOWN` и «Недостаточно прав» — это правильно.
+- После тестов удаляй тестовые факты через `memory_forget`, чтобы не засорять
+  память владельца.
