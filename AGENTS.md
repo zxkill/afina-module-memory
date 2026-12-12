@@ -30,9 +30,10 @@
 ## Документация
 
 1. `README.md` этого репозитория.
-2. `afina-core/docs/INTEGRATIONS.md` — SDK, манифест, установка, подпись.
-3. `afina-core/docs/CORE_INDEPENDENCE.md` — границы памяти и ядра.
-4. `afina-core/source/android/app/src/main/java/dev/afina/core/integrations/ModuleCode.kt`
+2. `afina-core/docs/MODULE_CONTRACT.md` — полный контракт разработки модулей.
+3. `afina-core/docs/INTEGRATIONS.md` — каталог, установка, подпись.
+4. `afina-core/docs/CORE_INDEPENDENCE.md` — границы памяти и ядра.
+5. `afina-core/source/android/app/src/main/java/dev/afina/core/integrations/ModuleCode.kt`
    — актуальный контракт `MemoryExtension`.
 
 ## Сборка
