@@ -9,7 +9,6 @@
   "description": "Личные факты, профиль, проекты и поиск на телефоне.",
   "type": "dex",
   "category": "memory",
-  "minServerVersion": "0.6.12",
   "official": true,
   "defaultEnabled": false,
   "permissions": [
