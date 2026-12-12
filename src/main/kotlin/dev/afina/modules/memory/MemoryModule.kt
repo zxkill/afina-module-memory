@@ -146,8 +146,16 @@ class MemoryModule(
 
     private fun profile(userId: String): ToolCallResult {
         val attrs = repository.listAttributes(userId)
-        if (attrs.isEmpty()) return ToolCallResult(true, "Я пока не накопил структурированных сведений о вас.")
-        return ToolCallResult(true, "Что я знаю о вас:\n" + attrs.take(20).joinToString("\n") { "— ${it.value}" })
+        if (attrs.isNotEmpty()) {
+            return ToolCallResult(true, "Что я знаю о вас:\n" + attrs.take(20).joinToString("\n") { "— ${it.value}" })
+        }
+        // Until extraction builds profile attributes, answer with the facts the
+        // owner explicitly remembered (or that were applied from dialogue).
+        val remembered = repository.listItems("personal", userId, limit = 10)
+            .filter { it.contextAllowed && it.sensitivity != MemorySensitivity.SECRET && it.content.isNotBlank() }
+        if (remembered.isEmpty()) return ToolCallResult(true, "Я пока не накопил сведений о вас.")
+        return ToolCallResult(true, "Что я помню о вас:\n" +
+            remembered.joinToString("\n") { "— ${it.content.take(240)}" })
     }
 
     private fun projects(userId: String): ToolCallResult {
