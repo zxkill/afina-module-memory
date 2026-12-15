@@ -3,14 +3,15 @@
   "apiVersion": 1,
   "id": "memory",
   "name": "Память",
-  "version": "0.4.10",
-  "minServerVersion": "0.6.15",
+  "version": "0.4.11",
+  "minServerVersion": "0.6.19",
   "author": "Afina Core",
   "description": "Личные факты, профиль, проекты и поиск на телефоне.",
   "type": "dex",
   "category": "memory",
   "official": true,
   "defaultEnabled": false,
+  "requiresUser": true,
   "permissions": [
     "memory.personal.read",
     "memory.personal.write",
@@ -18,7 +19,117 @@
   ],
   "tools": [
     {
+      "name": "memory_items",
+      "title": "Личные факты",
+      "description": "Список личных фактов для редактора.",
+      "permissions": [
+        "client.direct",
+        "memory.personal.read"
+      ],
+      "confirmation": "never",
+      "args": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "memory_add",
+      "title": "Добавить факт",
+      "description": "Добавить личный факт.",
+      "permissions": [
+        "client.direct",
+        "memory.personal.write"
+      ],
+      "confirmation": "never",
+      "args": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "memory_edit",
+      "title": "Изменить факт",
+      "description": "Изменить факт по ID и версии.",
+      "permissions": [
+        "client.direct",
+        "memory.personal.write"
+      ],
+      "confirmation": "always",
+      "args": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "content": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 2000
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "memory_delete",
+      "title": "Удалить факт",
+      "description": "Удалить факт по ID и версии.",
+      "permissions": [
+        "client.direct",
+        "memory.personal.delete"
+      ],
+      "confirmation": "always",
+      "args": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ]
+      }
+    },
+    {
       "name": "memory_search",
+      "title": "Поиск в памяти",
       "description": "Поиск в личной памяти.",
       "timeoutMs": 5000,
       "permissions": [],
@@ -42,6 +153,7 @@
     },
     {
       "name": "memory_write",
+      "title": "Предложить факт",
       "description": "Предложить факт на проверку.",
       "timeoutMs": 5000,
       "permissions": [
@@ -71,6 +183,7 @@
     },
     {
       "name": "memory_remember",
+      "title": "Запомнить факт",
       "description": "Сохранить личный факт.",
       "timeoutMs": 5000,
       "permissions": [],
@@ -89,6 +202,7 @@
     },
     {
       "name": "memory_forget",
+      "title": "Забыть факт",
       "description": "Удалить личный факт по описанию.",
       "timeoutMs": 5000,
       "permissions": [
@@ -109,6 +223,7 @@
     },
     {
       "name": "memory_profile",
+      "title": "Профиль",
       "description": "Показать профиль.",
       "timeoutMs": 5000,
       "permissions": [],
@@ -116,6 +231,7 @@
     },
     {
       "name": "memory_project",
+      "title": "Проекты",
       "description": "Показать проекты.",
       "timeoutMs": 5000,
       "permissions": [],
@@ -123,6 +239,7 @@
     },
     {
       "name": "memory_why",
+      "title": "Источник воспоминания",
       "description": "Показать источник.",
       "timeoutMs": 5000,
       "permissions": [],
@@ -139,6 +256,7 @@
     },
     {
       "name": "memory_optout",
+      "title": "Не запоминать разговор",
       "description": "Исключить этот разговор из долговременной памяти.",
       "timeoutMs": 5000,
       "permissions": [],
@@ -146,6 +264,7 @@
     },
     {
       "name": "memory_correct",
+      "title": "Исправление памяти",
       "description": "Показать подсказку по исправлению записи.",
       "timeoutMs": 5000,
       "permissions": [],

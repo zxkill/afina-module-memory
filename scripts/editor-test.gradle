@@ -1,0 +1,16 @@
+// Gradle init script for the sibling Core E2E app. Only the test APK receives the module.
+gradle.beforeProject { p ->
+    if (p.path == ':app') {
+        p.plugins.withId('com.android.application') {
+            def moduleDir = new File(p.rootDir, '../../../afina-module-memory').canonicalFile
+            def fixtures = p.tasks.register('prepareMemoryEditorTest', Copy) {
+                from(new File(moduleDir, 'build/dex/classes.dex')) { rename { 'memory.dex' } }
+                from(new File(moduleDir, 'manifest.json')) { rename { 'memory.json' } }
+                into(p.layout.buildDirectory.dir('memoryEditorFixtures'))
+            }
+            p.android.sourceSets.androidTest.java.srcDir(new File(moduleDir, 'src/androidTest/java'))
+            p.android.sourceSets.androidTest.assets.srcDir(p.layout.buildDirectory.dir('memoryEditorFixtures'))
+            p.tasks.matching { it.name == 'mergeE2eAndroidTestAssets' }.configureEach { dependsOn(fixtures) }
+        }
+    }
+}

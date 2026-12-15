@@ -18,13 +18,22 @@ class MemoryManager(
     private val events: EventBus? = null,
     private val onChanged: ((MemoryItem) -> Unit)? = null,
 ) {
-    fun apply(userId: String, candidate: MemoryCandidate): MemoryApplyResult {
+    fun changePersonal(userId: String, id: String, version: Int, replacement: String?): Boolean {
+        if (!repo.changePersonal(userId, id, version, replacement)) return false
+        if (replacement != null) repo.getItem(id)?.let { onChanged?.invoke(it) }
+        events?.publish(EventBus.MEMORY_UPDATED, mapOf(
+            "action" to if (replacement == null) "deleted" else "updated", "recordId" to id,
+        ), persistent = true)
+        return true
+    }
+
+    fun apply(userId: String, candidate: MemoryCandidate, createOnly: Boolean = false): MemoryApplyResult {
         if (candidate.ownerUserId != userId) return MemoryApplyResult(null, "rejected", reason = "owner_mismatch")
         if (repo.isTombstoned(userId, candidate.recordKey, candidate.content)) {
             return MemoryApplyResult(null, "rejected", reason = "tombstoned")
         }
         val space = candidate.space
-        val existing = findRelated(userId, space, candidate)
+        val existing = if (createOnly) null else findRelated(userId, space, candidate)
         val now = System.currentTimeMillis()
 
         if (existing == null) {

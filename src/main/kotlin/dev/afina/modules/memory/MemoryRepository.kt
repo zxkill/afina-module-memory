@@ -126,6 +126,7 @@ class ModuleMemoryRepository(private val context: Context, private val store: Me
         statuses: Set<MemoryStatus> = setOf(MemoryStatus.ACTIVE),
         limit: Int = 500,
         includeDeleted: Boolean = false,
+        offset: Int = 0,
     ): List<MemoryItem> {
         val ownerClause = if (ownerUserId == null) "owner_user_id IS NULL" else "owner_user_id=?"
         val args = mutableListOf<String>()
@@ -141,13 +142,66 @@ class ModuleMemoryRepository(private val context: Context, private val store: Me
                 "expires_at,status,version,record_key,valid_from,valid_to,last_verified,salience,sensitivity," +
                 "origin,context_allowed,cloud_allowed,source_id FROM memory_records " +
                 "WHERE space_id=? AND $ownerClause AND status IN ($statusClause) AND (expires_at IS NULL OR expires_at > ?) " +
-                "ORDER BY updated_at DESC LIMIT ?",
-            (args + System.currentTimeMillis().toString() + limit.toString()).toTypedArray(),
+                "ORDER BY updated_at DESC, record_id DESC LIMIT ? OFFSET ?",
+            (args + System.currentTimeMillis().toString() + limit.toString() + offset.toString()).toTypedArray(),
         )
         val out = mutableListOf<MemoryItem>()
         while (c.moveToNext()) out += readItem(c)
         c.close()
         return out
+    }
+
+    /** Filter decrypted text in bounded batches. Never store a plaintext search index. */
+    fun personalPage(userId: String, query: String, offset: Int, limit: Int): List<MemoryItem> {
+        val result = mutableListOf<MemoryItem>()
+        var skip = offset
+        var position = 0
+        do {
+            val batch = listItems("personal", userId, limit = 64, offset = position)
+            for (item in batch) {
+                if (item.sensitivity == MemorySensitivity.SECRET || item.content.isBlank() ||
+                    !item.content.contains(query, ignoreCase = true)) continue
+                if (skip > 0) { skip--; continue }
+                result.add(item)
+                if (result.size == limit) return result
+            }
+            position += batch.size
+        } while (batch.size == 64)
+        return result
+    }
+
+    /** Check ownership and version under the same write lock as the mutation. */
+    fun changePersonal(userId: String, id: String, version: Int, replacement: String?): Boolean {
+        val db = store.writableDatabase
+        db.beginTransaction()
+        try {
+            val item = getItem(id) ?: return false
+            val now = System.currentTimeMillis()
+            if (item.ownerUserId != userId || item.space != "personal" || item.version != version ||
+                item.status != MemoryStatus.ACTIVE || item.sensitivity == MemorySensitivity.SECRET ||
+                item.content.isBlank() || (item.validTo ?: Long.MAX_VALUE) <= now) return false
+            if (replacement == null) {
+                if (!deleteCascade(id, userId)) return false
+            } else {
+                val sensitivity = MemoryPrivacyFilter.sensitivityOf(replacement)
+                if (sensitivity == MemorySensitivity.SECRET) return false
+                addRevision(item, userId, "manual_edit")
+                updateItem(item.copy(content = replacement, version = version + 1, updatedAt = now,
+                    lastVerified = now, origin = MemoryOrigin.USER_STATED,
+                    sensitivity = if (item.sensitivity == MemorySensitivity.NORMAL) sensitivity else item.sensitivity,
+                    cloudAllowed = item.cloudAllowed && sensitivity == MemorySensitivity.NORMAL))
+                if (item.recordKey.startsWith("manual:")) {
+                    db.update("memory_records", ContentValues().apply { put("record_key", "manual:$id") },
+                        "record_id=?", arrayOf(id))
+                }
+                db.delete("memory_embeddings", "record_id=?", arrayOf(id))
+                db.delete("profile_attributes", "source_record_id=?", arrayOf(id))
+                index(id, replacement)
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        bump()
+        return true
     }
 
     fun findActiveByKey(space: String, ownerUserId: String?, key: String): MemoryItem? {
@@ -295,6 +349,18 @@ class ModuleMemoryRepository(private val context: Context, private val store: Me
         val out = mutableListOf<String>()
         while (c.moveToNext()) out += c.getString(0)
         c.close(); return out
+    }
+
+    fun indexIfCurrent(item: MemoryItem, model: String, version: String, vector: FloatArray) {
+        val db = store.writableDatabase
+        db.beginTransaction()
+        try {
+            val current = getItem(item.id) ?: return
+            if (current.version != item.version || current.content != item.content) return
+            putEmbedding(item.id, model, version, vector)
+            index(item.id, item.content)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
 
     fun putEmbedding(recordId: String, model: String, version: String, vector: FloatArray) {

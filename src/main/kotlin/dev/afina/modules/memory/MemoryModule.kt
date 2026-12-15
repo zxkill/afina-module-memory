@@ -5,6 +5,7 @@ import dev.afina.core.memory.MemoryCandidate
 import dev.afina.core.memory.MemoryOrigin
 import dev.afina.core.memory.MemoryPrivacyFilter
 import dev.afina.core.memory.MemorySensitivity
+import dev.afina.core.model.AuthLevel
 import dev.afina.core.model.Operation
 import dev.afina.core.model.PermissionDecision
 import dev.afina.core.model.ResourceRef
@@ -35,12 +36,20 @@ class MemoryModule(
 
     override suspend fun authorize(context: ToolCallContext, tool: ToolManifest): PermissionDecision? {
         val userId = context.userId ?: return PermissionDecision(false, false, "user_required")
+        if ("client.direct" in tool.permissions) {
+            val level = context.principal.authLevel
+            if (context.request != null || context.cloudTarget || context.principal.userId != userId ||
+                level !in setOf(AuthLevel.USER, AuthLevel.STRONG)) return PermissionDecision(false, false, "client_required")
+            if (tool.name in setOf("memory_edit", "memory_delete") && level != AuthLevel.STRONG) {
+                return PermissionDecision(false, false, "step_up_required")
+            }
+        }
         val action = when (tool.name) {
-            "memory_search", "memory_profile", "memory_project", "memory_why" -> Operation.READ
-            "memory_forget" -> Operation.DELETE
+            "memory_items", "memory_search", "memory_profile", "memory_project", "memory_why" -> Operation.READ
+            "memory_forget", "memory_delete" -> Operation.DELETE
             else -> Operation.WRITE
         }
-        val risk = if (tool.name == "memory_forget") Risk.HIGH else Risk.LOW
+        val risk = if (tool.name in setOf("memory_forget", "memory_delete")) Risk.HIGH else Risk.LOW
         return permissionManager.check(
             context.principal,
             context.request?.speakerIdentity?.status,
@@ -59,6 +68,9 @@ class MemoryModule(
     override suspend fun execute(context: ToolCallContext, tool: ToolManifest): ToolCallResult {
         val userId = context.userId ?: return ToolCallResult.failure("permission_denied", "Сначала войдите в аккаунт.")
         return when (tool.name) {
+            "memory_items" -> items(context, userId)
+            "memory_add" -> remember(context, userId, createOnly = true)
+            "memory_edit", "memory_delete" -> change(context, userId, tool.name == "memory_edit")
             "memory_search" -> search(context, userId)
             "memory_write" -> write(context, userId)
             "memory_remember" -> remember(context, userId)
@@ -73,6 +85,39 @@ class MemoryModule(
             )
             else -> ToolCallResult.failure("unknown_tool", "Неизвестный инструмент памяти.")
         }
+    }
+
+    private fun items(context: ToolCallContext, userId: String): ToolCallResult {
+        val offset = context.args.intArg("offset") ?: 0
+        val query = context.args.stringArg("query")?.trim().orEmpty()
+        val page = repository.personalPage(userId, query, offset, 21)
+        return ToolCallResult(true, "ok", buildJsonObject {
+            put("items", buildJsonArray {
+                for (item in page.take(20)) add(buildJsonObject {
+                    put("id", item.id)
+                    put("content", item.content)
+                    put("version", item.version)
+                    put("origin", item.origin.name)
+                    put("type", item.type)
+                    put("updatedAt", item.updatedAt)
+                })
+            })
+            if (page.size > 20) put("nextOffset", offset + 20)
+        })
+    }
+
+    private fun change(context: ToolCallContext, userId: String, edit: Boolean): ToolCallResult {
+        val id = context.args.stringArg("id").orEmpty()
+        val version = context.args.intArg("version") ?: return ToolCallResult.failure("invalid_args", "Нет версии факта.")
+        val content = if (edit) context.args.stringArg("content")?.trim().orEmpty() else null
+        if (content != null && (content.length !in 3..2000 || MemoryPrivacyFilter.sensitivityOf(content) == MemorySensitivity.SECRET)) {
+            return ToolCallResult.failure("invalid_args", "Проверьте длину факта и уберите секретные данные.")
+        }
+        if (!manager.changePersonal(userId, id, version, content)) {
+            return ToolCallResult.failure("record_changed", "Запись изменилась или недоступна. Обновите список.")
+        }
+        retrieval.invalidate()
+        return ToolCallResult(true, if (edit) "Факт изменён" else "Факт удалён")
     }
 
     private suspend fun search(context: ToolCallContext, userId: String): ToolCallResult {
@@ -109,18 +154,21 @@ class MemoryModule(
         return ToolCallResult(true, "candidate_queued:$id")
     }
 
-    private suspend fun remember(context: ToolCallContext, userId: String): ToolCallResult {
+    private fun remember(context: ToolCallContext, userId: String, createOnly: Boolean = false): ToolCallResult {
         val content = context.args.stringArg("content")?.trim().orEmpty()
-        if (content.length < 3) return ToolCallResult(true, "Что именно запомнить?")
-        val key = "manual:" + content.lowercase().replace('ё', 'е')
+        val sensitivity = MemoryPrivacyFilter.sensitivityOf(content)
+        if (content.length < 3 || sensitivity == MemorySensitivity.SECRET) {
+            return ToolCallResult.failure("invalid_args", "Укажите факт от трёх символов без секретных данных.")
+        }
+        val key = if (createOnly) "manual:" + data.random(16) else "manual:" + content.lowercase().replace('ё', 'е')
             .replace(Regex("[^а-яa-z0-9]+"), "-").trim('-').take(80)
         val applied = manager.apply(userId, MemoryCandidate(
             id = "cand_" + data.random(12), space = "personal", ownerUserId = userId,
             type = "fact", recordKey = key, content = content, structured = null,
-            confidence = 1.0f, salience = 0.8f, sensitivity = MemorySensitivity.NORMAL,
+            confidence = 1.0f, salience = 0.8f, sensitivity = sensitivity,
             origin = MemoryOrigin.USER_STATED, sourceId = "src_manual", createdAt = System.currentTimeMillis(),
-        ))
-        applied.recordId?.let { id -> repository.getItem(id)?.let { retrieval.index(it) } }
+        ), createOnly = createOnly)
+        if (applied.recordId == null) return ToolCallResult.failure("not_saved", "Факт не сохранён. Проверьте запись.")
         return ToolCallResult(true, "Запомнил: $content")
     }
 

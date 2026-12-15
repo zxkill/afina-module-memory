@@ -26,8 +26,7 @@ class MemoryRetrieval(
 
     suspend fun index(item: MemoryItem) {
         val vec = embedding.embed(item.content)
-        repo.putEmbedding(item.id, embedding.id, embedding.version, vec)
-        repo.index(item.id, item.content)
+        repo.indexIfCurrent(item, embedding.id, embedding.version, vec)
     }
 
     suspend fun indexAll(userId: String, space: String = "personal") {

@@ -5,8 +5,9 @@
 
 ## Что важно
 
-- `manifest.json`: id `memory`, version `0.4.10`, `minServerVersion` `0.6.15`,
-  entryPoint `dev.afina.modules.memory.EntryPoint`.
+- `manifest.json`: id `memory`, version `0.4.11`, `minServerVersion` `0.6.19`,
+  `requiresUser: true`, entryPoint `dev.afina.modules.memory.EntryPoint`.
+  У инструментов есть `title` для панели и промпта.
 - Своя SQLite-база `afina-memory-v3.db`. Таблицы памяти в `CoreStore` ядра
   удалены; миграции старых данных нет — это осознанное решение.
 - `MemoryExtension.context(request, purpose, maxChars)` — единственный путь
@@ -20,9 +21,15 @@
 - Триггеры: `memory.profile` («мой профиль», «что ты помнишь обо мне», «что ты
   обо мне помнишь», «что ты знаешь обо мне»), `memory.project`, `memory.why`.
   Фразы только в манифесте, не в `IntentRouter` ядра.
-- Инструменты: `memory_search`, `memory_write`, `memory_remember`,
-  `memory_forget`, `memory_profile`, `memory_project`, `memory_why`,
-  `memory_optout`, `memory_correct`.
+- Инструменты: `memory_items`, `memory_add`, `memory_edit`, `memory_delete`,
+  `memory_search`, `memory_write`, `memory_remember`, `memory_forget`,
+  `memory_profile`, `memory_project`, `memory_why`, `memory_optout`,
+  `memory_correct`.
+- Редактор (`memory_items`/`memory_add`/`memory_edit`/`memory_delete`) доступен
+  только при прямом вызове из авторизованного клиента (`client.direct`), не из
+  LLM. Изменение и удаление требуют версию записи, подтверждение и
+  `AuthLevel.STRONG` (повторную проверку PIN); при конфликте версий верни
+  `record_changed`. Не логируй содержимое фактов.
 - Извлечение из диалога — `MemoryExtractionService` + worker; LLM-провайдер
   может быть недоступен (503), тогда работает локальный extractor. Прямой
   `memory_remember` применяет факт сразу, без очереди.
@@ -63,8 +70,9 @@ python scripts/package_module.py ..\afina-module-memory --key ..\secrets\afina-m
 2. Собери DEX, подпиши, проверь `build/release/manifest.json`.
 3. Коммит, тег `v<version>`, пуш `main` и тега.
 4. GitHub Release: `manifest.json`, `manifest.sig`, `module.zip`.
-5. Обнови `afina-core/modules/registry.json` и запушь `main`. Для офлайн-каталога
-   выпусти патч ядра с новым registry.
+5. Обнови `afina-core/modules/registry.json` и запушь `main` — это обновление
+   только данных каталога, без поднятия версии и пересборки ядра. Встроенный
+   `assets/registry.json` — офлайн-fallback.
 
 ## Проверка
 
