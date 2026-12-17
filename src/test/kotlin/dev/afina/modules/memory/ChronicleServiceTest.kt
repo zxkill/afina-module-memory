@@ -186,6 +186,9 @@ class ChronicleServiceTest {
         val failedNow = svc.experiences("u").single { it.id == failed.id }
         assertEquals("declined", rejectedNow.state)
         assertEquals("not_attempted", rejectedNow.outcome)
+        assertEquals("unverified", rejectedNow.verification)
+        assertNull(svc.completeExperience("u", rejected.id, "completed", "failed", "owner_reported", "Не должно сохраниться"))
+        assertEquals("declined", svc.experiences("u").single { it.id == rejected.id }.state)
         assertEquals("completed", failedNow.state)
         assertEquals("failed", failedNow.outcome)
         assertEquals("owner_reported", failedNow.verification)

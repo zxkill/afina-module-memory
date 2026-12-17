@@ -650,7 +650,7 @@ class ChronicleService(
         val updated = old.copy(
             state = if (accepted) "accepted" else "declined",
             outcome = if (accepted) "pending" else "not_attempted",
-            verification = if (text.isNotBlank()) "owner_reported" else old.verification,
+            verification = old.verification,
             content = if (text.isNotBlank()) old.content + (if (old.content.isBlank()) "" else "\n") + text.trim() else old.content,
             respondedAt = at, updatedAt = at,
         )
@@ -669,6 +669,8 @@ class ChronicleService(
         val idx = st.experiences.indexOfFirst { it.id == experienceId }
         if (idx < 0) return null
         val old = st.experiences[idx]
+        // A declined proposal was never attempted: it must not turn into a failed experiment.
+        if (old.state == "declined") return null
         val updated = old.copy(
             state = state, outcome = outcome, verification = verification,
             content = if (note.isNotBlank()) old.content + (if (old.content.isBlank()) "" else "\n") + note.trim() else old.content,
