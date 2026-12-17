@@ -19,7 +19,32 @@ class EntryPoint : ModuleFactory {
         val repository = ModuleMemoryRepository(host.context, db)
         val embedding = EmbeddingFactory.create(host.context, host.data)
         val retrieval = MemoryRetrieval(repository, embedding)
-        val context = MemoryContext(host.data, repository, retrieval)
+        val chronicleStore = SqliteChronicleStateStore(host.context, db)
+        val chronicle = ChronicleService(
+            store = chronicleStore,
+            policy = { userId, space, category -> repository.getPolicy(userId, space, category) },
+            cloudSourceAllowed = { userId, _, ref ->
+                val p = repository.getPolicy(userId, "personal", "NORMAL")
+                when {
+                    !p.first || !p.second -> false
+                    ref != null && ref.startsWith("record:") -> {
+                        val item = repository.getItem(ref.removePrefix("record:"))
+                        item != null && CloudTransferPolicy.canSend(repository, userId, item)
+                    }
+                    else -> true
+                }
+            },
+            jobSink = { key, type, userId, conv, scheduledAt, priority, payload ->
+                repository.enqueueJob(key, type, userId, conv, scheduledAt, priority, payload)
+            },
+            legacyConversationOptOut = { conv -> host.data.setting("memory_optout:$conv") == "1" },
+            onConversationExcluded = { userId, conv ->
+                host.data.putSetting("memory_optout:$conv", "1")
+                repository.optOutConversation(userId, conv)
+                retrieval.invalidate()
+            },
+        )
+        val context = MemoryContext(host.data, repository, retrieval, chronicle)
         val manager = MemoryManager(repository, host.events) { item ->
             host.scope.launch {
                 try { retrieval.index(item) }
@@ -30,9 +55,10 @@ class EntryPoint : ModuleFactory {
         val extraction = MemoryExtractionService(
             host.data, repository, retrieval, LocalMemoryExtractor(),
             LlmMemoryExtractor(host.llm, repository, host.data), manager, host.events, host.metrics,
+            chronicle = chronicle,
         ) { host.isEnabled(it, manifest.id) }
         val worker = MemoryWorker(host.scope, extraction, host.metrics)
-        val tools = MemoryModule(host.data, repository, manager, retrieval, host.permissionManager, manifest)
+        val tools = MemoryModule(host.data, repository, manager, retrieval, host.permissionManager, manifest, chronicle)
         return object : BuiltinModule by tools, MemoryExtension, ModuleLifecycle {
             override val embeddingId = embedding.id
             override val ownsRepository = true

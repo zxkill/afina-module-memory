@@ -17,6 +17,7 @@ class MemoryContext(
     private val data: ModuleData,
     private val repo: ModuleMemoryRepository,
     private val retrieval: MemoryRetrieval,
+    private val chronicle: ChronicleService? = null,
 ) {
     suspend fun build(
         request: CoreRequest,
@@ -150,6 +151,24 @@ class MemoryContext(
             }
             if (seen.add("summary:${s.second}")) {
                 items += ContextItem(s.second, s.third.take(500), "summary", now, 0.75f, "conversation_summary")
+            }
+        }
+
+        if (chronicle != null) {
+            val chron = chronicle.context(userId, purpose, maxChars, now)
+            if (chron.text.isNotBlank()) {
+                for ((idx, line) in chron.text.lines().filter { it.isNotBlank() }.take(12).withIndex()) {
+                    if (purpose == "cloud") {
+                        if (!MemoryPrivacyFilter.safeForCloud(line)) {
+                            excluded += "chronicle_sensitive"
+                            continue
+                        }
+                    }
+                    val block = (if (purpose == "cloud") MemoryPrivacyFilter.redact(line) else line).take(400)
+                    if (seen.add("chronicle:$block")) {
+                        items += ContextItem("chron:$idx", block, "chronicle", now, 0.7f, "chronicle")
+                    }
+                }
             }
         }
 

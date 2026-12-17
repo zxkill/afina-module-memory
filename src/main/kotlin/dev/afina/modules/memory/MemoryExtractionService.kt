@@ -24,6 +24,7 @@ class MemoryExtractionService(
     private val manager: MemoryManager,
     private val events: EventBus,
     private val metrics: MetricsRegistry,
+    private val chronicle: ChronicleService? = null,
     private val moduleEnabled: (String) -> Boolean = { true },
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -38,6 +39,7 @@ class MemoryExtractionService(
         data.sessionForConversation(conversationId)?.let {
             if (data.setting("memory_optout:session:$it") == "1") return null
         }
+        if (chronicle?.isConversationExcluded(userId, conversationId) == true) return null
         val messages = data.recentMessages(conversationId, userId, 20)
         if (messages.isEmpty()) return null
         val last = messages.last().second.take(80)
@@ -70,7 +72,8 @@ class MemoryExtractionService(
                 continue
             }
             if (conversationId != null && (data.setting("memory_optout:$conversationId") == "1" ||
-                    data.sessionForConversation(conversationId)?.let { data.setting("memory_optout:session:$it") } == "1")) {
+                    data.sessionForConversation(conversationId)?.let { data.setting("memory_optout:session:$it") } == "1" ||
+                    chronicle?.isConversationExcluded(userId, conversationId) == true)) {
                 repo.markJob(jobId, "done", "opted_out")
                 processed++
                 continue
@@ -86,6 +89,7 @@ class MemoryExtractionService(
                 when (type) {
                     "memory.extract" -> extract(job, userId, conversationId)
                     "memory.consolidate" -> consolidate(userId, conversationId, job["payload"] as String)
+                    "memory.diary" -> diary(job, userId)
                     else -> throw IllegalArgumentException("unknown memory job $type")
                 }
                 repo.markJob(jobId, "done")
@@ -106,12 +110,31 @@ class MemoryExtractionService(
     private suspend fun extract(job: Map<String, Any?>, userId: String, conversationId: String?) {
         if (conversationId == null) return
         if (data.setting("memory_optout:$conversationId") == "1") return
+        if (chronicle?.isConversationExcluded(userId, conversationId) == true) return
         if (data.user(userId) == null) return
         if (!moduleEnabled(userId) || !repo.getPolicy(userId, "personal", "NORMAL").third) return
         // Re-read the conversation at execution time; do not trust a stale job
         // payload. The repository re-checks the owner as part of this read.
-        val messages = data.recentMessages(conversationId, userId, 20)
+        val records = try {
+            data.recentMessageRecords(conversationId, userId, 40)
+        } catch (_: Throwable) {
+            data.recentMessages(conversationId, userId, 40).mapIndexed { index, (role, text) ->
+                dev.afina.core.integrations.ModuleMessageRecord(
+                    id = "legacy:${conversationId.take(24)}:$index:${role}:${text.hashCode()}",
+                    role = role, text = text, createdAt = 0L,
+                )
+            }
+        }
+        val messages = records.map { it.role to it.text }
         if (messages.isEmpty()) return
+        if (chronicle != null) {
+            for (record in records) {
+                chronicle.ingestMessage(
+                    userId = userId, conversationId = conversationId, messageId = record.id,
+                    role = record.role, text = record.text, createdAt = record.createdAt,
+                )
+            }
+        }
         val cloudResult = llmExtractor?.extract(userId, conversationId, messages, job["jobId"] as String)
         val result = if (cloudResult != null && cloudResult.candidates.isNotEmpty()) cloudResult
             else extractor.extract(userId, conversationId, messages)
@@ -158,6 +181,17 @@ class MemoryExtractionService(
         // Consolidation is a separate, deferrable job.
         repo.enqueueJob(sha("cons|$userId|$conversationId|${messages.size}"), "memory.consolidate",
             userId, conversationId, System.currentTimeMillis() + 60_000, 8, "{}")
+    }
+
+    private fun diary(job: Map<String, Any?>, userId: String) {
+        val payload = job["payload"] as? String ?: "{}"
+        val obj = try { Json.parseToJsonElement(payload).jsonObject } catch (_: Throwable) { return }
+        val date = obj["date"]?.jsonPrimitive?.contentOrNull ?: return
+        val kind = obj["kind"]?.jsonPrimitive?.contentOrNull?.let { DiaryKind.from(it) }
+        if (data.user(userId) == null || !moduleEnabled(userId)) return
+        if (!repo.getPolicy(userId, "personal", "NORMAL").first) return
+        chronicle?.buildDiariesForDate(userId, date, kind)
+        metrics.inc("memory.diaries_built")
     }
 
     private fun consolidate(userId: String, conversationId: String?, payload: String) {

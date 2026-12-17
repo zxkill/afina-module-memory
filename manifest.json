@@ -3,10 +3,10 @@
   "apiVersion": 1,
   "id": "memory",
   "name": "Память",
-  "version": "0.4.11",
+  "version": "0.5.0",
   "minServerVersion": "0.6.19",
   "author": "Afina Core",
-  "description": "Личные факты, профиль, проекты и поиск на телефоне.",
+  "description": "Личные факты, хронология, решения, опыт, мнение Афины, два дневника и поиск на телефоне.",
   "type": "dex",
   "category": "memory",
   "official": true,
@@ -224,7 +224,7 @@
     {
       "name": "memory_profile",
       "title": "Профиль",
-      "description": "Показать профиль.",
+      "description": "Показать, что известно из слов владельца и подтверждённых данных, и отдельно мои предположения и оценки.",
       "timeoutMs": 5000,
       "permissions": [],
       "confirmation": "never"
@@ -240,7 +240,7 @@
     {
       "name": "memory_why",
       "title": "Источник воспоминания",
-      "description": "Показать источник.",
+      "description": "Показать даты, доступные источники, исключения и пробелы для вывода или записи.",
       "timeoutMs": 5000,
       "permissions": [],
       "confirmation": "never",
@@ -257,7 +257,7 @@
     {
       "name": "memory_optout",
       "title": "Не запоминать разговор",
-      "description": "Исключить этот разговор из долговременной памяти.",
+      "description": "Исключить этот разговор из долговременной памяти, остановить его очередь и отозвать вклад из дневников и мнений.",
       "timeoutMs": 5000,
       "permissions": [],
       "confirmation": "never"
@@ -269,6 +269,375 @@
       "timeoutMs": 5000,
       "permissions": [],
       "confirmation": "never"
+    },
+    {
+      "name": "memory_timeline",
+      "title": "Хронология памяти",
+      "description": "Показать события из разрешённой истории за период или по запросу: даты, авторство, источники, версии и пробелы.",
+      "timeoutMs": 8000,
+      "permissions": [
+        "memory.personal.read"
+      ],
+      "confirmation": "never",
+      "args": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "includeHistorical": {
+            "type": "boolean"
+          },
+          "includeArchived": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "memory_review",
+      "title": "Обзор памяти",
+      "description": "Собрать или показать обзор за день, неделю, месяц или год по дневникам; различать пробел данных и день без событий.",
+      "timeoutMs": 12000,
+      "permissions": [
+        "memory.personal.read"
+      ],
+      "confirmation": "never",
+      "args": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month",
+              "year"
+            ]
+          },
+          "date": {
+            "type": "string"
+          },
+          "diary": {
+            "type": "string",
+            "enum": [
+              "my_story",
+              "afina_diary",
+              "both"
+            ]
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "memory_diary",
+      "title": "Дневники",
+      "description": "Показать записи «Моей истории» и «Дневника Афины» за дату со ссылками на эпизоды и дополнениями владельца.",
+      "timeoutMs": 10000,
+      "permissions": [
+        "memory.personal.read"
+      ],
+      "confirmation": "never",
+      "args": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "diary": {
+            "type": "string",
+            "enum": [
+              "my_story",
+              "afina_diary",
+              "both"
+            ]
+          },
+          "includeHidden": {
+            "type": "boolean"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "memory_decisions",
+      "title": "Решения и опыт",
+      "description": "Восстановить решения, альтернативы, причины, условия пересмотра, проверку и связанный опыт: совет, отказ, попытку и результат.",
+      "timeoutMs": 8000,
+      "permissions": [
+        "memory.personal.read"
+      ],
+      "confirmation": "never",
+      "args": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "memory_experience_log",
+      "title": "Записать опыт",
+      "description": "Зафиксировать предложение Афины, ответ владельца или результат проверки, чтобы отличить непринятый совет от неудачного эксперимента.",
+      "timeoutMs": 8000,
+      "permissions": [
+        "memory.personal.read"
+      ],
+      "confirmation": "never",
+      "args": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "propose",
+              "respond",
+              "complete"
+            ]
+          },
+          "experienceId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "verification": {
+            "type": "string"
+          },
+          "sourceEventId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "memory_opinion",
+      "title": "Мнение Афины",
+      "description": "Показать объяснимое мнение Афины: примеры, исключения, границы, прошлые версии, позицию владельца и условие пересмотра.",
+      "timeoutMs": 8000,
+      "permissions": [
+        "memory.personal.read"
+      ],
+      "confirmation": "never",
+      "args": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "opinionId": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "short",
+              "explain",
+              "what_would_change",
+              "evolution"
+            ]
+          }
+        },
+        "required": []
+      }
+    },
+    {
+      "name": "memory_opinion_update",
+      "title": "Записать или пересмотреть мнение",
+      "description": "Создать, пересмотреть или оспорить оценку Афины с явными независимыми эпизодами; возражение владельца сохраняется отдельно.",
+      "timeoutMs": 8000,
+      "permissions": [
+        "memory.personal.write"
+      ],
+      "confirmation": "never",
+      "args": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "revise",
+              "respond",
+              "agree",
+              "disagree",
+              "correct"
+            ]
+          },
+          "opinionId": {
+            "type": "string"
+          },
+          "topicKey": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "ownerPosition": {
+            "type": "string"
+          },
+          "changeCondition": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "memory_episode_control",
+      "title": "Управление историей и дневниками",
+      "description": "Исправить дату или текст эпизода, скрыть запись только в выбранном дневнике, приостановить дневник, добавить своё примечание, исключить влияние на советы или запретить облако для источника.",
+      "timeoutMs": 10000,
+      "permissions": [
+        "memory.personal.write"
+      ],
+      "confirmation": "sensitive",
+      "args": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "correct",
+              "hide_diary",
+              "show_diary",
+              "pause_diary",
+              "resume_diary",
+              "add_diary_note",
+              "exclude_advice",
+              "allow_advice",
+              "exclude_proactive",
+              "exclude_source_cloud",
+              "allow_source_cloud",
+              "pin",
+              "archive",
+              "unarchive"
+            ]
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "diary": {
+            "type": "string",
+            "enum": [
+              "my_story",
+              "afina_diary"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "eventAt": {
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "event",
+              "project",
+              "topic",
+              "source"
+            ]
+          },
+          "target": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "memory_forget_episode",
+      "title": "Забыть эпизод",
+      "description": "После подтверждения удалить эпизод из истории, обоих дневников, поиска и оснований мнений; при неоднозначности сначала перечислить найденные эпизоды.",
+      "timeoutMs": 10000,
+      "permissions": [
+        "memory.personal.delete"
+      ],
+      "confirmation": "always",
+      "args": {
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          }
+        },
+        "required": []
+      }
     }
   ],
   "intents": {
@@ -278,7 +647,12 @@
     "memory.project": "memory_project",
     "memory.why": "memory_why",
     "memory.optout": "memory_optout",
-    "memory.correct": "memory_correct"
+    "memory.correct": "memory_correct",
+    "memory.review.week": "memory_review",
+    "memory.opinion.evolution": "memory_opinion",
+    "memory.timeline": "memory_timeline",
+    "memory.decisions": "memory_decisions",
+    "memory.diary": "memory_diary"
   },
   "sdkVersion": 1,
   "entryPoint": "dev.afina.modules.memory.EntryPoint",
@@ -308,6 +682,61 @@
       "defaultSize": "medium",
       "refreshSec": 900,
       "tool": "memory_project"
+    },
+    {
+      "id": "memory.timeline",
+      "name": "Хронология",
+      "description": "Последние события истории с датами и статусами",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "defaultSize": "medium",
+      "refreshSec": 900,
+      "tool": "memory_timeline",
+      "args": {
+        "limit": 8
+      }
+    },
+    {
+      "id": "memory.diaries",
+      "name": "Дневники",
+      "description": "Две вечерние записи: «Моя история» и «Дневник Афины»",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "defaultSize": "large",
+      "refreshSec": 900,
+      "tool": "memory_diary"
+    },
+    {
+      "id": "memory.decisions",
+      "name": "Решения и опыт",
+      "description": "Выбор, альтернативы, условия пересмотра и проверка опыта",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "defaultSize": "medium",
+      "refreshSec": 900,
+      "tool": "memory_decisions"
+    },
+    {
+      "id": "memory.opinion",
+      "name": "Как меня видит Афина",
+      "description": "Оценки Афины с границами и версиями",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "defaultSize": "medium",
+      "refreshSec": 900,
+      "tool": "memory_opinion"
     }
   ],
   "triggers": [
@@ -318,7 +747,10 @@
         "что ты обо мне знаешь",
         "что ты знаешь обо мне",
         "что ты помнишь обо мне",
-        "что ты обо мне помнишь"
+        "что ты обо мне помнишь",
+        "что ты обо мне знаешь а что предполагаешь",
+        "что ты обо мне знаешь, а что предполагаешь",
+        "что ты предполагаешь обо мне"
       ]
     },
     {
@@ -332,7 +764,52 @@
       "intent": "memory.why",
       "phrases": [
         "почему ты так решил",
-        "откуда ты это знаешь"
+        "откуда ты это знаешь",
+        "покажи откуда ты это взяла",
+        "откуда ты это взяла",
+        "почему ты так думаешь"
+      ]
+    },
+    {
+      "intent": "memory.review.week",
+      "phrases": [
+        "как прошла моя неделя",
+        "как прошла неделя"
+      ],
+      "params": {
+        "scope": "week",
+        "diary": "my_story"
+      }
+    },
+    {
+      "intent": "memory.opinion.evolution",
+      "phrases": [
+        "в чем ты за неделю изменила мнение",
+        "в чём ты за неделю изменила мнение"
+      ],
+      "params": {
+        "mode": "evolution"
+      }
+    },
+    {
+      "intent": "memory.timeline",
+      "phrases": [
+        "покажи хронологию",
+        "что было за неделю"
+      ]
+    },
+    {
+      "intent": "memory.decisions",
+      "phrases": [
+        "почему мы так решили",
+        "какие у нас решения"
+      ]
+    },
+    {
+      "intent": "memory.diary",
+      "phrases": [
+        "покажи дневник",
+        "моя история за сегодня"
       ]
     }
   ]

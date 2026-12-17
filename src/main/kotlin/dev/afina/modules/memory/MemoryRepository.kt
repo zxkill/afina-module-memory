@@ -308,6 +308,30 @@ class ModuleMemoryRepository(private val context: Context, private val store: Me
         } finally { db.endTransaction() }
     }
 
+    fun optOutConversation(userId: String, conversationId: String): Int {
+        val db = store.writableDatabase
+        val sourceIds = mutableListOf<String>()
+        db.rawQuery("SELECT source_id FROM memory_sources WHERE user_id=? AND type='conversation' AND ref_id=?",
+            arrayOf(userId, conversationId)).use { c -> while (c.moveToNext()) sourceIds += c.getString(0) }
+        val recordIds = mutableListOf<String>()
+        for (sid in sourceIds) {
+            db.rawQuery("SELECT record_id FROM memory_records WHERE owner_user_id=? AND source_id=?",
+                arrayOf(userId, sid)).use { c -> while (c.moveToNext()) recordIds += c.getString(0) }
+        }
+        var removed = 0
+        for (rid in recordIds) if (deleteCascade(rid, userId)) removed++
+        db.delete("memory_summaries", "conversation_id=? AND user_id=?", arrayOf(conversationId, userId))
+        db.delete("memory_sources", "user_id=? AND type='conversation' AND ref_id=?", arrayOf(userId, conversationId))
+        db.delete("memory_candidates", "owner_user_id=? AND source_id LIKE ?", arrayOf(userId, "%$conversationId%"))
+        db.execSQL(
+            "UPDATE memory_jobs SET status='done', last_error='opted_out', updated_at=? " +
+                "WHERE user_id=? AND conversation_id=? AND status IN ('scheduled','running')",
+            arrayOf(System.currentTimeMillis(), userId, conversationId),
+        )
+        bump()
+        return removed
+    }
+
     fun isTombstoned(userId: String, key: String, content: String): Boolean {
         val c = store.readableDatabase.rawQuery(
             "SELECT 1 FROM memory_deletion_records WHERE user_id=? AND (record_key=? OR content_hash=?) LIMIT 1",

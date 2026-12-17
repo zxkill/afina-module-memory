@@ -12,7 +12,7 @@ import java.util.Base64
  * one-time migration can copy rows verbatim; after that the module is the only
  * writer.
  */
-class MemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 1) {
+class MemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 2) {
 
     private val rng = SecureRandom()
     private val appContext = context.applicationContext
@@ -39,6 +39,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 1) {
         db.execSQL("CREATE TABLE project_links(link_id TEXT PRIMARY KEY, project_id TEXT, conversation_id TEXT, memory_id TEXT, relation TEXT, created_at INTEGER)")
         db.execSQL("CREATE TABLE memory_index_terms(record_id TEXT, token TEXT, weight REAL, PRIMARY KEY(record_id,token))")
         db.execSQL("CREATE TABLE memory_attachments(attachment_id TEXT PRIMARY KEY, user_id TEXT, record_id TEXT, name BLOB, mime TEXT, created_at INTEGER)")
+        db.execSQL("CREATE TABLE memory_chronicle(user_id TEXT PRIMARY KEY, payload BLOB, updated_at INTEGER)")
         db.execSQL("CREATE INDEX idx_records_owner ON memory_records(owner_user_id, space_id, status, updated_at)")
         db.execSQL("CREATE INDEX idx_records_key ON memory_records(owner_user_id, space_id, record_key, status)")
         db.execSQL("CREATE INDEX idx_evidence_record ON memory_evidence(record_id)")
@@ -51,6 +52,9 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, 1) {
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // Migrations are additive; keep data and add columns/tables above.
+        if (oldVersion < 2) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS memory_chronicle(user_id TEXT PRIMARY KEY, payload BLOB, updated_at INTEGER)")
+        }
     }
 
     fun random(bytes: Int): String {

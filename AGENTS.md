@@ -5,7 +5,7 @@
 
 ## Что важно
 
-- `manifest.json`: id `memory`, version `0.4.11`, `minServerVersion` `0.6.19`,
+- `manifest.json`: id `memory`, version `0.5.0`, `minServerVersion` `0.6.19`,
   `requiresUser: true`, entryPoint `dev.afina.modules.memory.EntryPoint`.
   У инструментов есть `title` для панели и промпта.
 - Своя SQLite-база `afina-memory-v3.db`. Таблицы памяти в `CoreStore` ядра
@@ -18,13 +18,23 @@
 - `memory_profile` сначала показывает `profile_attributes`; если их нет —
   активные факты из `memory_records` (до 10, без `SECRET`). Не удаляй fallback
   без замены: именно он отвечает на «что ты помнишь обо мне».
-- Триггеры: `memory.profile` («мой профиль», «что ты помнишь обо мне», «что ты
-  обо мне помнишь», «что ты знаешь обо мне»), `memory.project`, `memory.why`.
-  Фразы только в манифесте, не в `IntentRouter` ядра.
+- Триггеры: `memory.profile`, `memory.project`, `memory.why`,
+  `memory.review.week`, `memory.opinion.evolution`, `memory.timeline`,
+  `memory.decisions`, `memory.diary`. Фразы только в манифесте, не в
+  `IntentRouter` ядра.
 - Инструменты: `memory_items`, `memory_add`, `memory_edit`, `memory_delete`,
   `memory_search`, `memory_write`, `memory_remember`, `memory_forget`,
   `memory_profile`, `memory_project`, `memory_why`, `memory_optout`,
-  `memory_correct`.
+  `memory_correct`, `memory_timeline`, `memory_review`, `memory_diary`,
+  `memory_decisions`, `memory_experience_log`, `memory_opinion`,
+  `memory_opinion_update`, `memory_episode_control`, `memory_forget_episode`.
+- Хронология AFINA-002 хранится одним зашифрованным JSON-документом
+  `ChronicleState` на пользователя в таблице `memory_chronicle` (миграция БД
+  v1→v2 аддитивная, существующие таблицы и политики сохраняются).
+  `ChronicleService` — чистая доменная логика; `EntryPoint` связывает её с
+  репозиторием, очередью `memory.diary`, политиками облака и opt-out.
+- SDK: `MemoryExtractionService` использует `ModuleData.recentMessageRecords`
+  (стабильные id/время) с fallback на `recentMessages` для старых ядер.
 - Редактор (`memory_items`/`memory_add`/`memory_edit`/`memory_delete`) доступен
   только при прямом вызове из авторизованного клиента (`client.direct`), не из
   LLM. Изменение и удаление требуют версию записи, подтверждение и
