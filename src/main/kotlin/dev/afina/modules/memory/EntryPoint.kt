@@ -7,6 +7,7 @@ import dev.afina.core.integrations.ModuleFactory
 import dev.afina.core.integrations.ModuleHost
 import dev.afina.core.integrations.ModuleLifecycle
 import dev.afina.core.integrations.ModuleManifest
+import dev.afina.core.integrations.ModuleObservationBridge
 import dev.afina.core.memory.MemoryCandidate
 import dev.afina.core.memory.MemoryItem
 import dev.afina.core.memory.MemoryStatus
@@ -60,9 +61,14 @@ class EntryPoint : ModuleFactory {
         ) { host.isEnabled(it, manifest.id) }
         val worker = MemoryWorker(host.scope, extraction, host.metrics)
         val tools = MemoryModule(host.data, repository, manager, retrieval, host.permissionManager, manifest, chronicle)
-        return object : BuiltinModule by tools, MemoryExtension, ModuleLifecycle, ModuleDiaryBridge {
+        return object : BuiltinModule by tools, MemoryExtension, ModuleLifecycle, ModuleDiaryBridge, ModuleObservationBridge {
             override val embeddingId = embedding.id
             override val ownsRepository = true
+            override fun recentObservations(userId: String, purpose: String, limit: Int): List<String> {
+                // Cloud-purpose context is filtered by memory policy (cloudAllowed, exclusions, SECRET).
+                val ctx = chronicle.context(userId, "cloud", 1800)
+                return ctx.text.split('\n').map { it.trim() }.filter { it.isNotBlank() }.take(limit.coerceIn(1, 20))
+            }
             override fun recordEvent(
                 userId: String, title: String, content: String, sourceRef: String,
                 kind: String, eventAt: Long, dedupKey: String,
