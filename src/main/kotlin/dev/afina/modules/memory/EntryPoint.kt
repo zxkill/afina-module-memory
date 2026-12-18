@@ -2,6 +2,7 @@ package dev.afina.modules.memory
 
 import dev.afina.core.integrations.BuiltinModule
 import dev.afina.core.integrations.MemoryExtension
+import dev.afina.core.integrations.ModuleDiaryBridge
 import dev.afina.core.integrations.ModuleFactory
 import dev.afina.core.integrations.ModuleHost
 import dev.afina.core.integrations.ModuleLifecycle
@@ -59,9 +60,39 @@ class EntryPoint : ModuleFactory {
         ) { host.isEnabled(it, manifest.id) }
         val worker = MemoryWorker(host.scope, extraction, host.metrics)
         val tools = MemoryModule(host.data, repository, manager, retrieval, host.permissionManager, manifest, chronicle)
-        return object : BuiltinModule by tools, MemoryExtension, ModuleLifecycle {
+        return object : BuiltinModule by tools, MemoryExtension, ModuleLifecycle, ModuleDiaryBridge {
             override val embeddingId = embedding.id
             override val ownsRepository = true
+            override fun recordEvent(
+                userId: String, title: String, content: String, sourceRef: String,
+                kind: String, eventAt: Long, dedupKey: String,
+            ): String? {
+                if (title.isBlank() || content.isBlank()) return null
+                if (!repository.getPolicy(userId, "personal", "NORMAL").first) return null
+                val res = chronicle.recordEvent(userId, EventInput(
+                    kind = kind.ifBlank { "result" },
+                    title = title.trim().take(200),
+                    content = content.trim().take(4000),
+                    author = ChronicleAuthor.ASSISTANT,
+                    eventAt = eventAt,
+                    origin = "module_research",
+                    sourceRef = sourceRef.takeIf { it.isNotBlank() },
+                    dedupKey = dedupKey.takeIf { it.isNotBlank() },
+                ))
+                val ev = res.event ?: return null
+                // Rebuild immediately so the diary is visible even if the background worker is delayed.
+                chronicle.buildDiariesForDate(userId, ev.localDate)
+                return ev.id
+            }
+            override fun retractSource(userId: String, sourceRef: String): Int {
+                if (sourceRef.isBlank()) return 0
+                val ids = chronicleStore.load(userId).events.filter { it.sourceRef == sourceRef }.map { it.id }
+                var removed = 0
+                for (id in ids) {
+                    if (chronicle.forgetEpisode(userId, id, "module_source_retracted").removedEvent) removed++
+                }
+                return removed
+            }
             override fun item(id: String) = repository.getItem(id)
             override fun insertItem(item: MemoryItem) = repository.insertItem(item)
             override fun addSource(userId: String?, type: String, refId: String?) =
