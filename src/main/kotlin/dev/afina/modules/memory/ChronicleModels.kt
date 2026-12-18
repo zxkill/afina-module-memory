@@ -339,7 +339,7 @@ object ChronicleHashing {
 object DiaryComposer {
     private val significantOwners = setOf(
         "life_event", "achievement", "meeting", "decision", "preference", "project",
-        "unfinished", "episode", "interest", "result", "mistake", "plan",
+        "unfinished", "episode", "interest", "result", "mistake", "plan", "open_question",
     )
     private val assistantKinds = setOf(
         "proposal", "suggestion", "attempt", "result", "mistake", "revision", "experience", "decision",

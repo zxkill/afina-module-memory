@@ -410,6 +410,16 @@ class MemoryModule(
                 add(buildJsonObject {
                     put("date", d.date)
                     put("linkedEventIds", buildJsonArray { d.linkedEventIds.forEach { add(JsonPrimitive(it)) } })
+                    put("linkedEvents", buildJsonArray {
+                        for (id in d.linkedEventIds) {
+                            val ev = c.event(userId, id) ?: continue
+                            add(buildJsonObject {
+                                put("id", ev.id); put("date", ev.localDate); put("kind", ev.kind)
+                                put("title", ev.title); put("author", ev.author.name.lowercase())
+                                put("status", ev.status); put("sourceRef", ev.sourceRef ?: "")
+                            })
+                        }
+                    })
                     put("entries", entryArray)
                 })
             }

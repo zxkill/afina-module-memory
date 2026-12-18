@@ -301,7 +301,8 @@ class ChronicleService(
             Regex("(проект|запустил|завершил|закончил|бросил|вернулся)").containsMatchIn(lower) -> "project"
             Regex("(люблю|нравится|предпочитаю|не люблю|ненавижу)").containsMatchIn(lower) -> "preference"
             Regex("(встреч|событ|случил|произошл|получилось|не получилось)").containsMatchIn(lower) -> "life_event"
-            Regex("(план|хочу|мечтаю|собираюсь)").containsMatchIn(lower) -> "plan"
+            Regex("(хочу выяснить|надо выяснить|осталось выяснить|хочу понять|интересно,|не знаю|вопрос)").containsMatchIn(lower) -> "open_question"
+            Regex("(план|хочу|мечтаю|собираюсь|намерен|планирую)").containsMatchIn(lower) -> "plan"
             Regex("(ошиб|исправ|неверно)").containsMatchIn(lower) -> "correction"
             else -> "episode"
         }
@@ -816,12 +817,21 @@ class ChronicleService(
             if (purpose == "cloud" && !eventCloudSafe(state, userId, ev)) { excluded += "cloud_blocked:${ev.id}"; continue }
             allowed += ev to evRef.stance
         }
-        val analysis = OpinionAnalyzer.evaluate(opinion.question, requestedStatementFrom(opinion), allowed, opinion.scope,
-            opinion.ownerPosition, opinion.changeCondition)
+        val analysis = OpinionAnalyzer.evaluate(opinion.question,
+            if (excluded.isNotEmpty()) "Вывод по доступным подтверждённым основаниям" else requestedStatementFrom(opinion),
+            allowed, opinion.scope,
+            if (purpose == "cloud" && excluded.isNotEmpty()) "" else opinion.ownerPosition,
+            if (purpose == "cloud" && excluded.isNotEmpty()) "" else opinion.changeCondition)
         val retainedDispute = opinion.revisionReason == "owner_disagreed_without_new_facts" && opinion.status == "disputed"
         val retainedRetraction = opinion.status == "retracted"
+        val policyPartial = excluded.isNotEmpty()
         val view = opinion.copy(
             statement = when {
+                policyPartial && retainedDispute ->
+                    "Оценка спорная: ${analysis.statement} Ты с этим не согласен; часть оснований исключена политикой."
+                policyPartial && retainedRetraction ->
+                    "Вывод пересмотрен: подтверждённых оснований в этом режиме недостаточно."
+                policyPartial -> analysis.statement
                 retainedDispute -> opinion.statement
                 retainedRetraction && opinion.statement.isNotBlank() -> opinion.statement
                 else -> analysis.statement
@@ -831,10 +841,21 @@ class ChronicleService(
                 retainedRetraction -> "retracted"
                 else -> analysis.status
             },
+            ownerPosition = if (purpose == "cloud" && policyPartial) "" else opinion.ownerPosition,
+            changeCondition = if (purpose == "cloud" && policyPartial) "" else opinion.changeCondition,
+            revisionReason = if (purpose == "cloud" && policyPartial) "" else opinion.revisionReason,
+            requestedStatement = if (policyPartial) "" else opinion.requestedStatement,
             boundaryNote = analysis.boundaryNote + if (excluded.isNotEmpty()) " Часть оснований исключена политикой: ${excluded.size}." else "",
             supportCount = analysis.supportCount, opposeCount = analysis.opposeCount, alternativeCount = analysis.alternativeCount,
         )
-        val history = state.opinions.filter { it.topicKey == opinion.topicKey && it.id != opinion.id }.sortedBy { it.version }
+        val history = state.opinions.filter { it.topicKey == opinion.topicKey && it.id != opinion.id }
+            .sortedBy { it.version }
+            .map { old ->
+                if (purpose == "cloud") old.copy(
+                    statement = "Версия ${old.version}: формулировка и основания доступны локально.",
+                    requestedStatement = "", ownerPosition = "", changeCondition = "", revisionReason = "",
+                ) else old
+            }
         val counts = "за: ${view.supportCount}, против: ${view.opposeCount}, альтернатив: ${view.alternativeCount}"
         val episodes = allowed.joinToString("\n") { (ev, stance) ->
             "— ${ev.localDate}: [${stance.name.lowercase()}] ${ev.title} (${ev.author.name.lowercase()}, id=${ev.id})"
@@ -1173,7 +1194,7 @@ class ChronicleService(
         addExclusion(state, EX_CONVERSATION, conversationId, EX_NO_PROACTIVE, reason, at)
         addExclusion(state, EX_CONVERSATION, conversationId, EX_NO_CLOUD, reason, at)
         val removed = state.events.filter { it.conversationId == conversationId }
-        val affectedDates = removed.flatMap { listOf(it.localDate) }.toSet()
+        val affectedDates = removed.map { it.localDate }.toMutableSet()
         val affectedEventIds = removed.map { it.id }.toSet()
         val linkedRecords = mutableListOf<String>()
         for (ev in removed) {
@@ -1181,11 +1202,11 @@ class ChronicleService(
             state.tombstones += ChronicleTombstone(ev.sourceMessageId, ev.contentHash, reason, at)
         }
         state.events.removeAll { it.conversationId == conversationId }
-        for (i in state.decisions.indices) if (state.decisions[i].sourceEventId in affectedEventIds) state.decisions[i] = state.decisions[i].copy(sourceEventId = null)
-        for (i in state.experiences.indices) if (state.experiences[i].sourceEventId in affectedEventIds) state.experiences[i] = state.experiences[i].copy(sourceEventId = null)
         val removedMentions = state.mentions.count { it.conversationId == conversationId || it.canonicalEventId in affectedEventIds }
         state.mentions.removeAll { it.conversationId == conversationId || it.canonicalEventId in affectedEventIds }
         val affectedOpinions = recomputeAfterDeletion(state, userId, affectedEventIds, "conversation_excluded", at)
+        val dependentDates = removeDependentRecords(state, affectedEventIds)
+        affectedDates += dependentDates
         rebuildDatesAfterDeletion(state, userId, affectedDates, at)
         state.updatedAt = at
         store.save(userId, state)
@@ -1198,6 +1219,15 @@ class ChronicleService(
         val state = store.load(userId)
         return hasExclusion(state, userId, EX_CONVERSATION, conversationId, EX_NO_STORE) ||
             legacyConversationOptOut(conversationId)
+    }
+
+    /** True when a message from history is excluded or tombstoned and must not feed extraction/summaries. */
+    fun shouldSkipMessage(userId: String, conversationId: String, messageId: String, text: String): Boolean {
+        val state = store.load(userId)
+        if (hasExclusion(state, userId, EX_CONVERSATION, conversationId, EX_NO_STORE) ||
+            legacyConversationOptOut(conversationId)) return true
+        val hash = ChronicleHashing.contentKey(text)
+        return isTombstoned(state, messageId, hash)
     }
 
     fun setAdviceAllowed(userId: String, scope: String, target: String, allowed: Boolean, reason: String = "owner_choice"): Boolean {
@@ -1289,19 +1319,13 @@ class ChronicleService(
         val at = now()
         val event = state.events.firstOrNull { it.id == eventId }
             ?: return ForgettingResult(false, 0, 0, emptyList())
-        val dates = setOf(event.localDate)
+        val dates = mutableSetOf(event.localDate)
         state.tombstones += ChronicleTombstone(event.sourceMessageId, event.contentHash, reason, at)
         state.mentions.removeAll { it.canonicalEventId == event.id }
         state.events.removeAll { it.id == event.id }
-        for (i in state.decisions.indices) if (state.decisions[i].sourceEventId == event.id) state.decisions[i] = state.decisions[i].copy(sourceEventId = null)
-        for (i in state.experiences.indices) if (state.experiences[i].sourceEventId == event.id) state.experiences[i] = state.experiences[i].copy(sourceEventId = null)
         val linked = recordLinkDeleter(userId, event.id)
         val affectedOpinions = recomputeAfterDeletion(state, userId, setOf(event.id), "episode_deleted", at)
-        for (d in state.diaries) {
-            if (event.id in d.linkedEventIds && d.localDate in dates) {
-                // Rebuild below.
-            }
-        }
+        dates += removeDependentRecords(state, setOf(event.id))
         rebuildDatesAfterDeletion(state, userId, dates, at)
         state.updatedAt = at
         store.save(userId, state)
@@ -1311,6 +1335,36 @@ class ChronicleService(
 
     fun forgetCandidates(userId: String, query: String, limit: Int = 5): List<ChronicleEvent> =
         timeline(userId, query = query, limit = limit).events
+
+    /**
+     * Decisions and experiences derived from a removed episode are not independent
+     * facts: keeping them with a nulled link would resurrect the deleted text in
+     * diaries, reviews and search. Remove only records explicitly linked to the
+     * affected event ids; independent records stay intact.
+     */
+    private fun removeDependentRecords(state: ChronicleState, removedEventIds: Set<String>): Set<String> {
+        if (removedEventIds.isEmpty()) return emptySet()
+        val dates = mutableSetOf<String>()
+        val zoneId = zone()
+        val removedDecisions = state.decisions.filter { it.sourceEventId in removedEventIds }
+        for (d in removedDecisions) dates += ChronicleDates.localDate(d.decidedAt, zoneId).toString()
+        state.decisions.removeAll { it.sourceEventId in removedEventIds }
+        val removedExperienceIds = state.experiences.filter { it.sourceEventId in removedEventIds }
+            .map { it.id }.toMutableSet()
+        var changed = true
+        while (changed) {
+            val more = state.experiences.filter { it.parentId in removedExperienceIds && it.id !in removedExperienceIds }
+            if (more.isEmpty()) changed = false else removedExperienceIds += more.map { it.id }
+        }
+        val removedExperiences = state.experiences.filter { it.id in removedExperienceIds }
+        for (x in removedExperiences) {
+            dates += ChronicleDates.localDate(x.proposedAt, zoneId).toString()
+            x.respondedAt?.let { dates += ChronicleDates.localDate(it, zoneId).toString() }
+            x.resultAt?.let { dates += ChronicleDates.localDate(it, zoneId).toString() }
+        }
+        state.experiences.removeAll { it.id in removedExperienceIds }
+        return dates
+    }
 
     private fun recomputeAfterDeletion(
         state: ChronicleState, userId: String, removedEventIds: Set<String>, reason: String, at: Long,

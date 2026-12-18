@@ -5,6 +5,7 @@ import dev.afina.core.memory.*
 import dev.afina.core.events.EventBus
 import dev.afina.core.observability.MetricsRegistry
 import dev.afina.core.integrations.ModuleData
+import dev.afina.core.integrations.ModuleMessageRecord
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import java.security.MessageDigest
@@ -115,20 +116,16 @@ class MemoryExtractionService(
         if (!moduleEnabled(userId) || !repo.getPolicy(userId, "personal", "NORMAL").third) return
         // Re-read the conversation at execution time; do not trust a stale job
         // payload. The repository re-checks the owner as part of this read.
-        val records = try {
-            data.recentMessageRecords(conversationId, userId, 40)
-        } catch (_: Throwable) {
-            data.recentMessages(conversationId, userId, 40).mapIndexed { index, (role, text) ->
-                dev.afina.core.integrations.ModuleMessageRecord(
-                    id = "legacy:${conversationId.take(24)}:$index:${role}:${text.hashCode()}",
-                    role = role, text = text, createdAt = 0L,
-                )
-            }
-        }
-        val messages = records.map { it.role to it.text }
+        val records = recentRecords(conversationId, userId, 40)
+        // Honest deletion: a forgotten episode or excluded conversation must not
+        // be re-fed to the LLM/local extractor from conversation history.
+        val allowedRecords = if (chronicle != null) {
+            records.filter { rec -> !chronicle.shouldSkipMessage(userId, conversationId, rec.id, rec.text) }
+        } else records
+        val messages = allowedRecords.map { it.role to it.text }
         if (messages.isEmpty()) return
         if (chronicle != null) {
-            for (record in records) {
+            for (record in allowedRecords) {
                 chronicle.ingestMessage(
                     userId = userId, conversationId = conversationId, messageId = record.id,
                     role = record.role, text = record.text, createdAt = record.createdAt,
@@ -194,9 +191,24 @@ class MemoryExtractionService(
         metrics.inc("memory.diaries_built")
     }
 
+    private fun recentRecords(conversationId: String, userId: String, limit: Int): List<ModuleMessageRecord> = try {
+        data.recentMessageRecords(conversationId, userId, limit)
+    } catch (_: Throwable) {
+        data.recentMessages(conversationId, userId, limit).mapIndexed { index, (role, text) ->
+            ModuleMessageRecord(
+                id = "legacy:${conversationId.take(24)}:$index:${role}:${text.hashCode()}",
+                role = role, text = text, createdAt = 0L,
+            )
+        }
+    }
+
     private fun consolidate(userId: String, conversationId: String?, payload: String) {
         if (conversationId == null) return
-        val messages = data.recentMessages(conversationId, userId, 30)
+        val records = recentRecords(conversationId, userId, 30)
+        val allowed = if (chronicle != null) {
+            records.filter { rec -> !chronicle.shouldSkipMessage(userId, conversationId, rec.id, rec.text) }
+        } else records
+        val messages = allowed.map { it.role to it.text }
         if (messages.size < 4) return
         val userTexts = messages.filter { it.first == "user" }.map { it.second.trim() }.filter { it.length > 10 }
         if (userTexts.isEmpty()) return

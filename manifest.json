@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "memory",
   "name": "Память",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "minServerVersion": "0.6.19",
   "author": "Afina Core",
   "description": "Личные факты, хронология, решения, опыт, мнение Афины, два дневника и поиск на телефоне.",
@@ -737,6 +737,57 @@
       "defaultSize": "medium",
       "refreshSec": 900,
       "tool": "memory_opinion"
+    },
+    {
+      "id": "memory.archive",
+      "name": "Архив",
+      "description": "Архивные и активные записи истории по запросу",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "defaultSize": "medium",
+      "refreshSec": 900,
+      "tool": "memory_timeline",
+      "args": {
+        "includeArchived": true,
+        "limit": 10
+      }
+    },
+    {
+      "id": "memory.intentions",
+      "name": "Намерения",
+      "description": "Идеи, желания и возможные цели без автоматических поручений",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "defaultSize": "medium",
+      "refreshSec": 900,
+      "tool": "memory_timeline",
+      "args": {
+        "kind": "plan",
+        "limit": 8
+      }
+    },
+    {
+      "id": "memory.questions",
+      "name": "Открытые вопросы",
+      "description": "Что хотелось выяснить и что пока остаётся неизвестным",
+      "sizes": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "defaultSize": "medium",
+      "refreshSec": 900,
+      "tool": "memory_timeline",
+      "args": {
+        "kind": "open_question",
+        "limit": 8
+      }
     }
   ],
   "triggers": [

@@ -508,4 +508,151 @@ class ChronicleServiceTest {
         assertTrue(reimport.reason == "tombstoned" || reimport.reason == "conversation_optout")
         assertFalse(recreated.context("u", "local", 8000).text.contains("Уникальная фраза"))
     }
+
+    // ---------------------------------------------- acceptance regressions 2.x
+
+    @Test fun regression_deletedEpisodeDoesNotReturnViaDecisionExperienceDiaryOrQueue() {
+        val store = MemoryStore()
+        var svc = service(store)
+        val day = "2026-12-14"
+        val ts = ms("2026-12-14T10:00:00Z")
+        now = ms("2026-12-14T10:05:00Z")
+        val msg = svc.ingestMessage("u", "conv-1", "msg-1", "user",
+            "Уникальная метка ЭПИЗОД-901: я выбрал новый план.", ts)
+        assertTrue(msg.created)
+        val ev = svc.timeline("u", query = "ЭПИЗОД-901").events.single()
+        svc.recordDecision("u", "Уникальная метка ЭПИЗОД-901", "Выбрать новый план",
+            sourceEventId = ev.id, decidedAt = ts + 60_000)
+        svc.recordExperience("u", "proposal", "Уникальная метка ЭПИЗОД-901",
+            "Попробовать новый план", sourceEventId = ev.id, proposedAt = ts + 120_000)
+        // Independent records must survive deletion of the unrelated episode.
+        svc.recordDecision("u", "Независимое решение", "Оставить как есть", decidedAt = ts + 180_000)
+        svc.recordExperience("u", "proposal", "Независимый опыт", "Проверить отдельно", proposedAt = ts + 240_000)
+        svc.buildDiariesForDate("u", day)
+        assertTrue(svc.review("u", "day", day, DiaryKind.MY_STORY).text.contains("ЭПИЗОД-901"))
+
+        val forgotten = svc.forgetEpisode("u", ev.id)
+        assertTrue(forgotten.removedEvent)
+        assertTrue(svc.decisions("u", query = "ЭПИЗОД-901").isEmpty())
+        assertTrue(svc.experiences("u").none { it.topic.contains("ЭПИЗОД-901") })
+        assertTrue(svc.decisions("u").any { it.title == "Независимое решение" })
+        assertTrue(svc.experiences("u").any { it.topic == "Независимый опыт" })
+        assertFalse(svc.review("u", "day", day, DiaryKind.MY_STORY).text.contains("ЭПИЗОД-901"))
+        assertFalse(svc.review("u", "day", day, DiaryKind.AFINA_DIARY).text.contains("ЭПИЗОД-901"))
+
+        // Restart on the same encrypted store, then rebuild the same day.
+        val reopened = service(store)
+        reopened.buildDiariesForDate("u", day)
+        assertTrue(reopened.decisions("u").none { it.title.contains("ЭПИЗОД-901") })
+        assertTrue(reopened.experiences("u").none { it.topic.contains("ЭПИЗОД-901") })
+        assertFalse(reopened.review("u", "day", day, DiaryKind.MY_STORY).text.contains("ЭПИЗОД-901"))
+        assertTrue(reopened.review("u", "day", day, DiaryKind.MY_STORY).text.contains("Оставить как есть"))
+        assertTrue(reopened.search("u", "ЭПИЗОД-901").isEmpty())
+
+        // Queue/re-extraction reads the same message records again.
+        assertTrue(reopened.shouldSkipMessage("u", "conv-1", "msg-1", "Уникальная метка ЭПИЗОД-901: я выбрал новый план."))
+        assertFalse(reopened.shouldSkipMessage("u", "conv-1", "msg-other", "Независимое сообщение."))
+        val reingest = reopened.ingestMessage("u", "conv-1", "msg-1", "user",
+            "Уникальная метка ЭПИЗОД-901: я выбрал новый план.", ts)
+        assertFalse(reingest.created)
+        assertEquals("tombstoned", reingest.reason)
+        reopened.buildDiariesForDate("u", day)
+        assertFalse(reopened.review("u", "day", day, DiaryKind.MY_STORY).text.contains("ЭПИЗОД-901"))
+        assertFalse(reopened.review("u", "day", day, DiaryKind.AFINA_DIARY).text.contains("ЭПИЗОД-901"))
+
+        // Separate run for conversation exclusion: dependent records must not return either.
+        val exclStore = MemoryStore()
+        var excl = service(exclStore)
+        val ts2 = ms("2026-12-15T10:00:00Z")
+        now = ms("2026-12-15T10:05:00Z")
+        excl.ingestMessage("u3", "conv-excl", "mx-1", "user",
+            "Уникальная метка ИСКЛЮЧЕНО-902: обсудили планы.", ts2)
+        val ev2 = excl.timeline("u3", query = "ИСКЛЮЧЕНО-902").events.single()
+        excl.recordDecision("u3", "ИСКЛЮЧЕНО-902", "Обсудить планы", sourceEventId = ev2.id, decidedAt = ts2 + 60_000)
+        excl.recordExperience("u3", "proposal", "ИСКЛЮЧЕНО-902", "Обсудить планы", sourceEventId = ev2.id, proposedAt = ts2 + 120_000)
+        excl.recordDecision("u3", "Свободное решение", "Не менять", decidedAt = ts2 + 180_000)
+        excl.buildDiariesForDate("u3", "2026-12-15")
+        assertTrue(excl.review("u3", "day", "2026-12-15", DiaryKind.MY_STORY).text.contains("ИСКЛЮЧЕНО-902"))
+        excl.excludeConversation("u3", "conv-excl", "owner_optout")
+        excl = service(exclStore)
+        excl.buildDiariesForDate("u3", "2026-12-15")
+        assertTrue(excl.decisions("u3", query = "ИСКЛЮЧЕНО-902").isEmpty())
+        assertTrue(excl.experiences("u3").none { it.topic.contains("ИСКЛЮЧЕНО-902") })
+        assertTrue(excl.decisions("u3").any { it.title == "Свободное решение" })
+        assertFalse(excl.review("u3", "day", "2026-12-15", DiaryKind.MY_STORY).text.contains("ИСКЛЮЧЕНО-902"))
+        assertFalse(excl.review("u3", "day", "2026-12-15", DiaryKind.AFINA_DIARY).text.contains("ИСКЛЮЧЕНО-902"))
+        val reingest2 = excl.ingestMessage("u3", "conv-excl", "mx-1", "user",
+            "Уникальная метка ИСКЛЮЧЕНО-902: обсудили планы.", ts2)
+        assertTrue(excl.shouldSkipMessage("u3", "conv-excl", "mx-1", "Уникальная метка ИСКЛЮЧЕНО-902: обсудили планы."))
+        assertFalse(reingest2.created)
+        assertTrue(reingest2.reason == "conversation_optout" || reingest2.reason == "tombstoned")
+        excl.buildDiariesForDate("u3", "2026-12-15")
+        assertFalse(excl.review("u3", "day", "2026-12-15", DiaryKind.MY_STORY).text.contains("ИСКЛЮЧЕНО-902"))
+    }
+
+    @Test fun stage25_intentionsOpenQuestionsAndArchiveStayDistinct() {
+        val store = MemoryStore()
+        val svc = service(store)
+        now = ms("2026-12-18T09:00:00Z")
+        val q = svc.ingestMessage("u", "conv-1", "m-q", "user", "Я хочу выяснить, почему мастерская пока не открылась.", ms("2026-12-18T09:00:00Z")).event!!
+        val intent = svc.ingestMessage("u", "conv-1", "m-p", "user", "Я планирую весной открыть мастерскую.", ms("2026-12-18T09:01:00Z")).event!!
+        assertEquals("open_question", q.kind)
+        assertEquals("plan", intent.kind)
+        assertEquals(listOf(intent.id), svc.timeline("u", kind = "plan").events.map { it.id })
+        assertEquals(listOf(q.id), svc.timeline("u", kind = "open_question").events.map { it.id })
+        val story = svc.ensureDiariesForDate("u", "2026-12-18").entries.single { it.kind == DiaryKind.MY_STORY }
+        assertTrue(story.content.contains("мастерская пока не открылась"))
+        assertTrue(story.content.contains("планирую весной открыть мастерскую"))
+        // Archive stays searchable only when explicitly requested and never surfaces in context/diaries.
+        now = ms("2026-12-18T09:05:00Z")
+        assertTrue(svc.archiveEvent("u", intent.id, true))
+        assertTrue(svc.timeline("u").events.none { it.id == intent.id })
+        assertTrue(svc.timeline("u", includeArchived = true).events.any { it.id == intent.id && it.status == "archived" })
+        assertTrue(svc.search("u", "мастерскую", kinds = setOf("event")).isEmpty())
+        assertTrue(svc.search("u", "мастерскую", kinds = setOf("event"), includeArchived = true).any { it.id == intent.id })
+        assertFalse(svc.context("u", "local", 8000).text.contains("планирую весной"))
+        svc.buildDiariesForDate("u", "2026-12-18")
+        assertFalse(svc.diaryDay("u", "2026-12-18").entries.single { it.kind == DiaryKind.MY_STORY }.content.contains("планирую весной"))
+    }
+
+    @Test fun regression_cloudContextRebuildsOpinionWithoutBlockedSourceDetail() {
+        val store = MemoryStore()
+        val svc = service(store)
+        now = ms("2026-12-17T12:00:00Z")
+        fun ev(content: String, day: String, conv: String): String =
+            svc.recordEvent("u", input(content, "${day}T10:00:00Z", sourceMessageId = "$conv-$day",
+                conversationId = conv, sourceRef = "conversation:$conv")).event!!.id
+        val e1 = ev("Уникальная деталь ЗАКРЫТО-555: люблю утренние прогулки.", "2026-12-01", "conv-1")
+        val e2 = ev("Подтверждение из второго разговора.", "2026-12-02", "conv-2")
+        val e3 = ev("Подтверждение из третьего разговора.", "2026-12-03", "conv-3")
+        val e4 = ev("Подтверждение из четвёртого разговора.", "2026-12-04", "conv-4")
+        val mention = svc.addMention("u", e1, "retelling", "Пересказ детали ЗАКРЫТО-555", "retell-opinion-1")!!
+        val op = svc.recordOpinion("u", "Какой вывод?", "Вывод: деталь ЗАКРЫТО-555 подтверждается.",
+            evidence = listOf(e1 to OpinionStance.SUPPORT, mention.id to OpinionStance.SUPPORT,
+                e2 to OpinionStance.SUPPORT, e3 to OpinionStance.SUPPORT, e4 to OpinionStance.SUPPORT),
+            ownerPosition = "Пока не уверен.", changeCondition = "Новые подтверждённые данные.")
+        assertEquals(4, op.supportCount)
+        val disagreed = svc.respondOpinion("u", op.id, "disagree", "Я не согласен с таким выводом.", ms("2026-12-17T12:10:00Z"))!!
+        assertTrue(disagreed.statement.contains("ЗАКРЫТО-555"))
+
+        // Local use stays fully available.
+        val local = svc.opinion("u", disagreed.id, "local")!!
+        assertTrue(local.explanation.contains("ЗАКРЫТО-555"))
+        assertEquals(4, local.opinion.supportCount)
+        assertTrue(svc.context("u", "local", 8000).text.contains("ЗАКРЫТО-555"))
+
+        // One source is closed for cloud: its detail must not survive in the cloud opinion text.
+        svc.setSourceCloudAllowed("u", "conversation:conv-1", false)
+        val cloud = svc.opinion("u", disagreed.id, "cloud")!!
+        assertFalse(cloud.opinion.statement.contains("ЗАКРЫТО-555"))
+        assertFalse(cloud.shortText.contains("ЗАКРЫТО-555"))
+        assertFalse(cloud.explanation.contains("ЗАКРЫТО-555"))
+        assertTrue(cloud.history.none { it.statement.contains("ЗАКРЫТО-555") })
+        assertTrue(cloud.evidenceEvents.none { it.first.id == e1 })
+        assertEquals(3, cloud.opinion.supportCount)
+        val ctxCloud = svc.context("u", "cloud", 8000).text
+        assertFalse(ctxCloud.contains("ЗАКРЫТО-555"))
+        assertTrue(ctxCloud.contains("Подтверждение из второго разговора"))
+        assertTrue(cloud.opinion.statement.isNotBlank())
+    }
 }

@@ -5,7 +5,7 @@
 
 ## Что важно
 
-- `manifest.json`: id `memory`, version `0.5.0`, `minServerVersion` `0.6.19`,
+- `manifest.json`: id `memory`, version `0.5.1`, `minServerVersion` `0.6.19`,
   `requiresUser: true`, entryPoint `dev.afina.modules.memory.EntryPoint`.
   У инструментов есть `title` для панели и промпта.
 - Своя SQLite-база `afina-memory-v3.db`. Таблицы памяти в `CoreStore` ядра
